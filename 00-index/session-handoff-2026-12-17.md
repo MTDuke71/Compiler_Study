@@ -2,7 +2,7 @@
 
 ## Links
 - Up: [[00-index/README]]
-- Related: [[00-index/curriculum-roadmap]] [[00-index/learning-log]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]]
+- Related: [[00-index/curriculum-roadmap]] [[00-index/learning-log]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[00-index/holiday-schedule-2026-12]]
 
 **For:** Red (PC-side Claude Code)
 **From:** a WSL-side session, re-orienting after ~8 months away
