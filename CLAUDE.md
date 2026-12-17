@@ -6,6 +6,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Start Here
+
+**Resuming after time away? Read [[00-index/session-handoff-2026-12-17]] first.**
+
+It records verified state as of 2026-12-17: where work actually stopped (`LoxCallable` —
+functions and closures in `lox-rs`), which features are stubbed behind passing tests, and two
+environment papercuts to fix before writing code. It also explains why the near-identical
+scaffold at `~/projects/compilerR/lox-riscv/` in WSL is **not** this project.
+
 ## Meet Red 🔴
 
 This Claude instance is nicknamed **Red** — short for **Reduce**.
