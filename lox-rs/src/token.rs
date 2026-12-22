@@ -1,4 +1,7 @@
 use std::fmt;
+use std::rc::Rc;
+
+use crate::callable::LoxCallable;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenType {
@@ -51,12 +54,27 @@ pub enum TokenType {
     Eof,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Literal {
     String(std::string::String),
     Number(f64),
     Bool(bool),
     Nil,
+    Callable(Rc<dyn LoxCallable>),
+}
+
+impl PartialEq for Literal {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Literal::String(a), Literal::String(b)) => a == b,
+            (Literal::Number(a), Literal::Number(b)) => a == b,
+            (Literal::Bool(a), Literal::Bool(b)) => a == b,
+            (Literal::Nil, Literal::Nil) => true,
+            // Functions have no contents to compare: same object or not equal.
+            (Literal::Callable(a), Literal::Callable(b)) => Rc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
 }
 
 impl fmt::Display for Literal {
@@ -66,6 +84,7 @@ impl fmt::Display for Literal {
             Literal::Number(n) => write!(f, "{n}"),
             Literal::Bool(b) => write!(f, "{b}"),
             Literal::Nil => write!(f, "nil"),
+            Literal::Callable(c) => write!(f, "{c}"),
         }
     }
 }

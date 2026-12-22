@@ -1,4 +1,7 @@
+use std::rc::Rc;
+
 use crate::ast::{Expr, Stmt};
+use crate::callable::Clock;
 use crate::environment::Environment;
 use crate::token::{Literal, TokenType};
 
@@ -17,9 +20,8 @@ impl Interpreter {
     pub fn new() -> Self {
         let mut env = Environment::new();
 
-        // Native function: clock() — returns seconds since epoch
-        // We store native functions as Nil for now; call handling is below.
-        env.define("clock", Literal::Nil);
+        // Native functions are ordinary global variables that hold a callable.
+        env.define("clock", Literal::Callable(Rc::new(Clock)));
 
         Interpreter {
             environment: env,
@@ -192,9 +194,40 @@ impl Interpreter {
                 self.evaluate(right)
             }
 
-            Expr::Call { .. } => {
-                // TODO: implement function calls (requires LoxFunction / LoxCallable)
-                Err("Function calls not yet implemented.".to_string())
+            Expr::Call {
+                callee,
+                paren,
+                arguments,
+            } => {
+                // 1. The callee is an expression like any other.
+                let callee = self.evaluate(callee)?;
+
+                // 2. Arguments, left to right. The first error stops the call.
+                let mut args = Vec::with_capacity(arguments.len());
+                for argument in arguments {
+                    args.push(self.evaluate(argument)?);
+                }
+
+                // 3. Is it callable at all?
+                let Literal::Callable(function) = callee else {
+                    return Err(format!(
+                        "[line {}] Can only call functions and classes.",
+                        paren.line
+                    ));
+                };
+
+                // 4. Does the argument count match?
+                if args.len() != function.arity() {
+                    return Err(format!(
+                        "[line {}] Expected {} arguments but got {}.",
+                        paren.line,
+                        function.arity(),
+                        args.len()
+                    ));
+                }
+
+                // 5. Hand over control.
+                function.call(self, args)
             }
         }
     }
@@ -421,5 +454,62 @@ mod tests {
     #[test]
     fn while_false_never_runs() {
         assert!(!run("while (false) { print undefined_var; }"));
+    }
+
+    // ── Callables (Step 1A) ───────────────────────────────────
+
+    /// The error message an expression fails with.
+    fn eval_err(expr_source: &str) -> String {
+        eval(expr_source).expect_err("Expected a runtime error")
+    }
+
+    #[test]
+    fn clock_returns_seconds_since_epoch() {
+        // LOX-SEM-091. 1.7e9 is Nov 2023: catches milliseconds and "since start-up".
+        match eval("clock()") {
+            Ok(Literal::Number(n)) => assert!(n > 1.7e9 && n < 1.0e11, "got {n}"),
+            other => panic!("Expected a number, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn calling_a_non_callable_is_an_error() {
+        // LOX-SEM-084. One case per non-callable Literal variant.
+        for callee in [r#""text""#, "123", "true", "nil"] {
+            let msg = eval_err(&format!("{callee}()"));
+            assert_eq!(msg, "[line 1] Can only call functions and classes.");
+        }
+    }
+
+    #[test]
+    fn wrong_argument_count_is_an_error() {
+        // LOX-SEM-083
+        assert_eq!(
+            eval_err("clock(1, 2)"),
+            "[line 1] Expected 0 arguments but got 2."
+        );
+    }
+
+    #[test]
+    fn arguments_are_evaluated_before_the_callee_is_checked() {
+        // Both halves are wrong; the argument's error must win.
+        assert_eq!(eval_err("123(missing)"), "Undefined variable 'missing'.");
+    }
+
+    #[test]
+    fn callables_are_first_class_values() {
+        // LOX-SEM-081: store it, then call it through the new name.
+        assert!(!run("var now = clock; print now() > 0;"));
+    }
+
+    #[test]
+    fn callables_compare_by_identity() {
+        assert_eq!(eval("clock == clock"), Ok(Literal::Bool(true)));
+        assert_eq!(eval("clock == nil"), Ok(Literal::Bool(false)));
+    }
+
+    #[test]
+    fn native_functions_print_as_native_fn() {
+        assert_eq!(eval("clock").unwrap().to_string(), "<native fn>");
     }
 }

@@ -48,6 +48,8 @@ This plan follows the Read -> Run -> Modify -> Understand cycle from the curricu
 
 **Goal:** Define what it means to be "callable" in Lox.
 
+**Lesson:** [[04-semantics/callables-and-native-functions]]
+
 **Read first:** Crafting Interpreters Ch 10, sections on "Function Calls" and "Native Functions."
 
 **What to build:**

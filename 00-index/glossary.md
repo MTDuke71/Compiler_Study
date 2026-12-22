@@ -291,11 +291,29 @@ The output unit of lexical analysis:
 
 ## Common Terminology
 
+### Arity
+The number of arguments a function expects:
+- `clock()` has arity 0, `fun add(a, b)` has arity 2
+- Lox checks it at runtime, on every call
+- See: [[04-semantics/callables-and-native-functions]]
+
 ### Associativity
 Whether operators group left-to-right or right-to-left:
 - **Left**: `a - b - c` = `(a - b) - c`
 - **Right**: `a = b = c` = `a = (b = c)`
 - See: [[03-parsing/precedence-and-associativity]]
+
+### First-Class Value
+A value with no special restrictions:
+- Can be stored in a variable, passed as an argument, and returned from a call
+- Lox functions are first-class, so the callee in `f()` can be any expression
+- See: [[04-semantics/callables-and-native-functions]]
+
+### Native Function
+A function callable from the source language but implemented in the host language:
+- Example: Lox's `clock()`, written in Rust
+- Gives programs access to things the language cannot express itself, such as the system clock
+- See: [[04-semantics/callables-and-native-functions]]
 
 ### Precedence
 Operator priority in parsing:
