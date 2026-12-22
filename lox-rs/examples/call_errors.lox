@@ -1,0 +1,6 @@
+// Stops at the first runtime error. Comment out a failing line and run
+// again to reach the next one.
+print "about to fail";
+clock(1, 2);            // wrong number of arguments
+"text"();               // not callable
+123(missing);           // the argument is evaluated first, so it fails first

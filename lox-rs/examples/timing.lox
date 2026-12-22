@@ -1,0 +1,12 @@
+// New in Step 1A: calling a native function.
+print clock;            // a function is a value, so it prints
+var now = clock;        // ...and can be stored under another name
+print now == clock;     // same function, so equal
+
+var start = now();
+var sum = 0;
+for (var i = 1; i <= 1000000; i = i + 1) sum = sum + i;
+
+print sum;
+print "seconds:";
+print now() - start;

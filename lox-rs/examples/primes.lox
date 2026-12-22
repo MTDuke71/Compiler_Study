@@ -1,0 +1,13 @@
+// Primes below 50 by trial division.
+// The remainder is found by repeated subtraction, since Lox has no `%`.
+for (var n = 2; n < 50; n = n + 1) {
+    var is_prime = true;
+
+    for (var d = 2; is_prime and d * d <= n; d = d + 1) {
+        var rest = n;
+        while (rest >= d) rest = rest - d;
+        if (rest == 0) is_prime = false;
+    }
+
+    if (is_prime) print n;
+}

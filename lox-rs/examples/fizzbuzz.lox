@@ -1,0 +1,16 @@
+// FizzBuzz without `%`, which Lox doesn't have. Two counters do the job.
+var three = 0;
+var five = 0;
+
+for (var i = 1; i <= 20; i = i + 1) {
+    three = three + 1;
+    five = five + 1;
+
+    if (three == 3 and five == 5) print "FizzBuzz";
+    else if (three == 3) print "Fizz";
+    else if (five == 5) print "Buzz";
+    else print i;
+
+    if (three == 3) three = 0;
+    if (five == 5) five = 0;
+}

@@ -1,0 +1,15 @@
+// Three variables named `a`, one per scope.
+var a = "global";
+var count = 0;
+{
+    var a = "outer block";
+    {
+        var a = "inner block";
+        print a;
+        count = count + 1;  // no `var`: changes the global
+    }
+    print a;
+    count = count + 1;
+}
+print a;
+print count;

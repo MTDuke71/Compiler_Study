@@ -1,0 +1,9 @@
+// Square root of 2 by Newton's method. Watch the number of correct
+// digits roughly double on each line.
+var target = 2;
+var guess = 1;
+
+for (var step = 1; step <= 6; step = step + 1) {
+    guess = (guess + target / guess) / 2;
+    print guess;
+}
