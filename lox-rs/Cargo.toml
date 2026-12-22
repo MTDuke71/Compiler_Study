@@ -2,4 +2,5 @@
 name = "lox-rs"
 version = "0.1.0"
 edition = "2021"
+default-run = "lox-rs"
 description = "A Rust implementation of the Lox language from Crafting Interpreters"
