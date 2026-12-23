@@ -23,6 +23,14 @@ impl Environment {
         }
     }
 
+    /// The outermost scope of this chain.
+    pub fn globals_mut(&mut self) -> &mut Environment {
+        match self.enclosing {
+            Some(ref mut enclosing) => enclosing.globals_mut(),
+            None => self,
+        }
+    }
+
     pub fn define(&mut self, name: &str, value: Literal) {
         self.values.insert(name.to_string(), value);
     }

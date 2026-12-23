@@ -1,7 +1,9 @@
 use std::fmt;
+use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::interpreter::Interpreter;
+use crate::ast::FunctionDecl;
+use crate::interpreter::{Interpreter, Unwind};
 use crate::token::Literal;
 
 /// Anything that can appear to the left of `(...)` in a Lox call.
@@ -41,5 +43,42 @@ impl LoxCallable for Clock {
 impl fmt::Display for Clock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "<native fn>")
+    }
+}
+
+/// A function written in Lox.
+#[derive(Debug)]
+pub struct LoxFunction {
+    declaration: Rc<FunctionDecl>,
+}
+
+impl LoxFunction {
+    pub fn new(declaration: Rc<FunctionDecl>) -> Self {
+        LoxFunction { declaration }
+    }
+}
+
+impl LoxCallable for LoxFunction {
+    fn arity(&self) -> usize {
+        self.declaration.params.len()
+    }
+
+    /// The one place a `return` is caught.
+    fn call(
+        &self,
+        interpreter: &mut Interpreter,
+        arguments: Vec<Literal>,
+    ) -> Result<Literal, String> {
+        match interpreter.execute_body(&self.declaration, arguments) {
+            Ok(()) => Ok(Literal::Nil),
+            Err(Unwind::Return { value, .. }) => Ok(value),
+            Err(Unwind::Error(message)) => Err(message),
+        }
+    }
+}
+
+impl fmt::Display for LoxFunction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<fn {}>", self.declaration.name.lexeme)
     }
 }

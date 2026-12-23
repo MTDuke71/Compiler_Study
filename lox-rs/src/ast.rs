@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use crate::token::{Literal, Token};
 
 /// Expressions
@@ -62,13 +64,19 @@ pub enum Stmt {
         condition: Expr,
         body: Box<Stmt>,
     },
-    Function {
-        name: Token,
-        params: Vec<Token>,
-        body: Vec<Stmt>,
-    },
+    /// Shared, because the function value made from it outlives the statement.
+    Function(Rc<FunctionDecl>),
     Return {
         keyword: Token,
         value: Option<Expr>,
     },
+}
+
+/// What `fun name(params) { body }` says. Making it a value is the
+/// interpreter's job (see `LoxFunction`).
+#[derive(Debug)]
+pub struct FunctionDecl {
+    pub name: Token,
+    pub params: Vec<Token>,
+    pub body: Vec<Stmt>,
 }

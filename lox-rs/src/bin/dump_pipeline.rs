@@ -169,10 +169,10 @@ fn fmt_stmt(out: &mut String, stmt: &Stmt, depth: usize) {
             writeln!(out, "{pad}  body:").unwrap();
             fmt_stmt(out, body, depth + 2);
         }
-        Stmt::Function { name, params, body } => {
-            let ps: Vec<&str> = params.iter().map(|p| p.lexeme.as_str()).collect();
-            writeln!(out, "{pad}FunDecl '{}' ({})", name.lexeme, ps.join(", ")).unwrap();
-            for s in body {
+        Stmt::Function(decl) => {
+            let ps: Vec<&str> = decl.params.iter().map(|p| p.lexeme.as_str()).collect();
+            writeln!(out, "{pad}FunDecl '{}' ({})", decl.name.lexeme, ps.join(", ")).unwrap();
+            for s in &decl.body {
                 fmt_stmt(out, s, depth + 1);
             }
         }

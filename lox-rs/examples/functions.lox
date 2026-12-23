@@ -1,0 +1,32 @@
+// Step 1B: functions written in Lox.
+
+fun add(a, b) { return a + b; }
+print add;                  // <fn add>
+print add(1, 2);            // 3
+
+// No return statement: the call produces nil.
+fun greet(name) { print "hello, " + name; }
+print greet("lox");         // hello, lox  then  nil
+
+// Functions are values: pass one in, call it twice.
+fun double(x) { return x * 2; }
+fun twice(f, x) { return f(f(x)); }
+print twice(double, 5);     // 20
+
+// `return` leaves two loops and an `if` in one step.
+fun first_factor_pair(n) {
+    for (var a = 2; a < n; a = a + 1) {
+        for (var b = a; b < n; b = b + 1) {
+            if (a * b == n) return a;
+        }
+    }
+    return "prime";
+}
+print first_factor_pair(35);    // 5
+print first_factor_pair(37);    // prime
+
+// A function does not see its caller's variables.
+var x = "global";
+fun show() { print x; }
+fun caller() { var x = "caller's own"; show(); }
+caller();                   // global

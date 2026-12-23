@@ -76,6 +76,8 @@ This plan follows the Read -> Run -> Modify -> Understand cycle from the curricu
 
 **Goal:** `fun add(a, b) { return a + b; } print add(1, 2);` prints `3`.
 
+**Lesson:** [[04-semantics/functions-and-return]]
+
 **What to build:**
 - Implement `Expr::Call` evaluation in the interpreter
 - Evaluate arguments, check arity, bind parameters to a new environment

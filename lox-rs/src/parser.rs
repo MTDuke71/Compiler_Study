@@ -1,4 +1,6 @@
-use crate::ast::{Expr, Stmt};
+use std::rc::Rc;
+
+use crate::ast::{Expr, FunctionDecl, Stmt};
 use crate::token::{Literal, Token, TokenType};
 
 pub struct Parser {
@@ -73,7 +75,7 @@ impl Parser {
         self.consume(TokenType::LeftBrace, &format!("Expect '{{' before {kind} body."))?;
         let body = self.block()?;
 
-        Ok(Stmt::Function { name, params, body })
+        Ok(Stmt::Function(Rc::new(FunctionDecl { name, params, body })))
     }
 
     fn var_declaration(&mut self) -> Result<Stmt, String> {
@@ -592,7 +594,7 @@ mod tests {
         let (stmts, had_error) = parse("fun add(a, b) { return a + b; }");
         assert!(!had_error);
         match &stmts[0] {
-            Stmt::Function { params, .. } => assert_eq!(params.len(), 2),
+            Stmt::Function(decl) => assert_eq!(decl.params.len(), 2),
             _ => panic!("Expected function declaration"),
         }
     }

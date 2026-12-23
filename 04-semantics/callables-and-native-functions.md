@@ -3,7 +3,7 @@
 ## Links
 - Up: [[04-semantics/README]]
 - Related: [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[04-semantics/scope]] [[zettel/Z0024-sum-types-and-expression-problem]] [[07-codegen/calling-conventions]] [[Stanford/lecture-69-object-layout]]
-- Down: —
+- Down: [[04-semantics/functions-and-return]]
 
 **Step:** 1A of [[lox-rs/STUDY-PLAN]] (Phase 1: Functions and Closures)
 **Read alongside:** *Crafting Interpreters* Ch 10, "Function Calls" and "Native Functions"

@@ -3,4 +3,4 @@
 ## Links
 - Up: [[README]]
 - Related: [[04-semantics/illegal-states]] [[04-semantics/scope]]
-- Down: [[04-semantics/scope]] [[04-semantics/callables-and-native-functions]]
+- Down: [[04-semantics/scope]] [[04-semantics/callables-and-native-functions]] [[04-semantics/functions-and-return]]

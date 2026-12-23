@@ -1,14 +1,25 @@
 use std::rc::Rc;
 
-use crate::ast::{Expr, Stmt};
-use crate::callable::Clock;
+use crate::ast::{Expr, FunctionDecl, Stmt};
+use crate::callable::{Clock, LoxFunction};
 use crate::environment::Environment;
 use crate::token::{Literal, TokenType};
 
-/// Sentinel used to unwind the call stack on `return`.
+/// Why a statement stopped before reaching its end.
+///
+/// Only statements can produce a `Return`. Expressions fail with a plain
+/// `String`, so a `return` cannot leak past the call that catches it.
 #[derive(Debug)]
-pub struct Return {
-    pub value: Literal,
+pub enum Unwind {
+    Error(String),
+    Return { value: Literal, line: usize },
+}
+
+/// Lets `?` turn a failed expression into a failed statement.
+impl From<String> for Unwind {
+    fn from(message: String) -> Self {
+        Unwind::Error(message)
+    }
 }
 
 pub struct Interpreter {
@@ -31,7 +42,13 @@ impl Interpreter {
 
     pub fn interpret(&mut self, statements: &[Stmt]) {
         for stmt in statements {
-            if let Err(msg) = self.execute(stmt) {
+            if let Err(unwind) = self.execute(stmt) {
+                let msg = match unwind {
+                    Unwind::Error(msg) => msg,
+                    Unwind::Return { line, .. } => {
+                        format!("[line {line}] Can't return from top-level code.")
+                    }
+                };
                 eprintln!("Runtime error: {msg}");
                 self.had_runtime_error = true;
                 return;
@@ -41,7 +58,7 @@ impl Interpreter {
 
     // ── Statements ────────────────────────────────────────────
 
-    fn execute(&mut self, stmt: &Stmt) -> Result<(), String> {
+    fn execute(&mut self, stmt: &Stmt) -> Result<(), Unwind> {
         match stmt {
             Stmt::Expression { expression } => {
                 self.evaluate(expression)?;
@@ -76,27 +93,28 @@ impl Interpreter {
                     self.execute(body)?;
                 }
             }
-            Stmt::Function { name, params, body } => {
-                // Store function as a serialised form we can call later.
-                // For a full implementation you'd want a LoxFunction type.
-                // This is a simplified placeholder — see TODO below.
-                let _ = (params, body);
-                self.environment.define(&name.lexeme, Literal::Nil);
-                // TODO: implement first-class function values and closures
+            Stmt::Function(declaration) => {
+                let function = LoxFunction::new(Rc::clone(declaration));
+                self.environment.define(
+                    &declaration.name.lexeme,
+                    Literal::Callable(Rc::new(function)),
+                );
             }
-            Stmt::Return { value, .. } => {
-                let ret_val = match value {
+            Stmt::Return { keyword, value } => {
+                let value = match value {
                     Some(expr) => self.evaluate(expr)?,
                     None => Literal::Nil,
                 };
-                // Use a special error string to unwind; a real impl uses Result enum.
-                return Err(format!("__return__:{ret_val}"));
+                return Err(Unwind::Return {
+                    value,
+                    line: keyword.line,
+                });
             }
         }
         Ok(())
     }
 
-    fn execute_block(&mut self, statements: &[Stmt]) -> Result<(), String> {
+    fn execute_block(&mut self, statements: &[Stmt]) -> Result<(), Unwind> {
         // Move (not clone) the current env into the enclosing position of a
         // new inner scope. This way mutations to outer variables inside the
         // block are preserved when we pop back.
@@ -108,6 +126,33 @@ impl Interpreter {
         // Pop scope: discard inner locals, restore the (possibly mutated) enclosing env.
         let inner = std::mem::replace(&mut self.environment, Environment::new());
         self.environment = *inner.enclosing.unwrap();
+        result
+    }
+
+    /// Run a function body in a fresh scope whose parent is the globals.
+    ///
+    /// The parent is not the caller's scope: a function must not see the
+    /// locals of whoever happens to call it.
+    pub fn execute_body(
+        &mut self,
+        function: &FunctionDecl,
+        arguments: Vec<Literal>,
+    ) -> Result<(), Unwind> {
+        // Borrow the globals from the bottom of the caller's chain.
+        // TODO (Step 1C): use the scope the function was declared in.
+        let globals = std::mem::replace(self.environment.globals_mut(), Environment::new());
+        let mut frame = Environment::with_enclosing(globals);
+        for (param, argument) in function.params.iter().zip(arguments) {
+            frame.define(&param.lexeme, argument);
+        }
+
+        // `caller` waits in this Rust stack frame until the body is done.
+        let caller = std::mem::replace(&mut self.environment, frame);
+        let result = function.body.iter().try_for_each(|stmt| self.execute(stmt));
+        let frame = std::mem::replace(&mut self.environment, caller);
+
+        // Give the (possibly changed) globals back, however the body ended.
+        *self.environment.globals_mut() = *frame.enclosing.unwrap();
         result
     }
 
@@ -511,5 +556,132 @@ mod tests {
     #[test]
     fn native_functions_print_as_native_fn() {
         assert_eq!(eval("clock").unwrap().to_string(), "<native fn>");
+    }
+
+    // ── Functions and return (Step 1B) ────────────────────────
+
+    /// Feed source to an interpreter that may already have run something,
+    /// the way the REPL does.
+    fn feed(interp: &mut Interpreter, source: &str) {
+        let tokens = Scanner::new(source).scan_tokens();
+        let mut parser = Parser::new(tokens);
+        let stmts = parser.parse();
+        assert!(!parser.had_error, "Test source must parse");
+        interp.interpret(&stmts);
+    }
+
+    /// Run a program that must succeed, then read its global `result`.
+    fn result_of(source: &str) -> Literal {
+        let mut interp = Interpreter::new();
+        feed(&mut interp, source);
+        assert!(!interp.had_runtime_error, "Unexpected runtime error");
+        interp.environment.get("result").unwrap()
+    }
+
+    #[test]
+    fn call_returns_a_value() {
+        // LOX-SEM-082, 085. The `+ 1` checks that a number comes back, not text.
+        let source = "fun add(a, b) { return a + b; } var result = add(1, 2) + 1;";
+        assert_eq!(result_of(source), Literal::Number(4.0));
+    }
+
+    #[test]
+    fn falling_off_the_end_returns_nil() {
+        // LOX-SEM-087
+        let source = "fun f() { 1 + 1; } var result = f();";
+        assert_eq!(result_of(source), Literal::Nil);
+    }
+
+    #[test]
+    fn bare_return_returns_nil_and_stops() {
+        // LOX-SEM-086
+        let source = "var result = 1; fun f() { return; result = 2; } var r = f();
+                      if (r != nil) result = 3;";
+        assert_eq!(result_of(source), Literal::Number(1.0));
+    }
+
+    #[test]
+    fn return_escapes_nested_blocks_and_loops() {
+        let source = "fun f() {
+                          for (var i = 0; true; i = i + 1) {
+                              while (true) { { if (i == 3) return i; } i = i + 1; }
+                          }
+                      }
+                      var result = f();";
+        assert_eq!(result_of(source), Literal::Number(3.0));
+    }
+
+    #[test]
+    fn recursion_gives_each_call_its_own_parameters() {
+        // `n` is read again after fib(n - 1) comes back.
+        let source = "fun fib(n) { if (n < 2) return n; return fib(n - 1) + fib(n - 2); }
+                      var result = fib(15);";
+        assert_eq!(result_of(source), Literal::Number(610.0));
+    }
+
+    #[test]
+    fn functions_can_be_passed_and_returned() {
+        // LOX-SEM-081
+        let source = "fun double(x) { return x * 2; }
+                      fun twice(f, x) { return f(f(x)); }
+                      fun pick() { return double; }
+                      var result = twice(pick(), 5);";
+        assert_eq!(result_of(source), Literal::Number(20.0));
+    }
+
+    #[test]
+    fn functions_can_change_globals() {
+        let source = "var result = 0; fun bump() { result = result + 1; }
+                      { var local = 1; bump(); bump(); }";
+        assert_eq!(result_of(source), Literal::Number(2.0));
+    }
+
+    #[test]
+    fn callee_does_not_see_the_callers_locals() {
+        // Lexical scope: `x` means the global, whoever is calling.
+        let source = r#"var x = "global"; fun show() { return x; }
+                        fun caller() { var x = "caller's"; return show(); }
+                        var result = caller();"#;
+        assert_eq!(result_of(source), Literal::String("global".to_string()));
+    }
+
+    #[test]
+    fn caller_gets_its_locals_back() {
+        let source = "fun f(x) { var y = 100; { var z = x; return z; } }
+                      var result;
+                      { var y = 1; f(50); result = y; }";
+        assert_eq!(result_of(source), Literal::Number(1.0));
+    }
+
+    #[test]
+    fn scopes_are_restored_after_an_error_inside_a_call() {
+        // The REPL keeps going after an error, so globals must survive it.
+        let mut interp = Interpreter::new();
+        feed(&mut interp, "var g = 7; fun bad(p) { { g = 8; return missing; } }");
+        feed(&mut interp, "{ var local = 1; bad(2); }");
+        assert!(interp.had_runtime_error);
+        // 8, not 7: proves the body ran before it failed.
+        assert_eq!(interp.environment.get("g"), Ok(Literal::Number(8.0)));
+        assert!(interp.environment.get("p").is_err());
+        assert!(interp.environment.get("local").is_err());
+    }
+
+    #[test]
+    fn top_level_return_is_an_error_and_stops_the_program() {
+        // The resolver (LOX-SEM-145) will catch this before the program runs.
+        let mut interp = Interpreter::new();
+        feed(&mut interp, "var result = 1; { return; } result = 2;");
+        assert!(interp.had_runtime_error);
+        assert_eq!(interp.environment.get("result"), Ok(Literal::Number(1.0)));
+    }
+
+    #[test]
+    fn lox_functions_check_arity_and_print_their_name() {
+        let mut interp = Interpreter::new();
+        feed(&mut interp, "fun add(a, b) { return a + b; }");
+        let add = interp.environment.get("add").unwrap();
+        assert_eq!(add.to_string(), "<fn add>");
+        feed(&mut interp, "add(1);");
+        assert!(interp.had_runtime_error);
     }
 }

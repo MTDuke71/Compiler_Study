@@ -291,6 +291,12 @@ The output unit of lexical analysis:
 
 ## Common Terminology
 
+### Activation Record (Stack Frame)
+Everything one running call needs: arguments, locals, and how to get back to the caller
+- **Control link**: points to the caller's record (who called me)
+- **Access link**: points to the enclosing scope's record (where my names are looked up)
+- See: [[Stanford/lecture-60-activation-records]] [[04-semantics/functions-and-return]]
+
 ### Arity
 The number of arguments a function expects:
 - `clock()` has arity 0, `fun add(a, b)` has arity 2
@@ -345,7 +351,13 @@ A definition (assignment) **reaches** a point if:
 The region where a name binding is valid:
 - Lexical scope: Determined by source code structure
 - Dynamic scope: Determined by runtime call stack
-- See: [[04-semantics/scope]]
+- See: [[04-semantics/scope]] [[04-semantics/functions-and-return]]
+
+### Unwinding
+Leaving several nested constructs at once, cleaning up each one on the way out:
+- Used for runtime errors, exceptions, and `return` in a tree-walking interpreter
+- In Rust, `?` unwinds one level at a time
+- See: [[04-semantics/functions-and-return]]
 
 ### Use-Def Chain
 A data structure linking:
