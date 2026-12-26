@@ -3,14 +3,15 @@
 ## Links
 - Up: [[04-semantics/README]]
 - Related: [[04-semantics/callables-and-native-functions]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[04-semantics/scope]] [[Stanford/lecture-59-activations]] [[Stanford/lecture-60-activation-records]] [[07-codegen/calling-conventions]]
-- Down: —
+- Down: [[04-semantics/closures]]
 
 **Step:** 1B of [[lox-rs/STUDY-PLAN]] (Phase 1: Functions and Closures)
 **Read alongside:** *Crafting Interpreters* Ch 10, "Function Declarations" through "Returning from Calls"
 **Learning mode:** Read → Run → Modify → Understand
 
-> **Status of the code:** this step is already applied in `lox-rs/src`, so you can run it and change it
-> there. "Before" in this lesson means commit `d1a81ea`. Compiler errors, timings and depth limits are
+> **Status of the code:** this lesson describes commit `2584a33`. Step 1C ([[04-semantics/closures]]) has
+> since replaced `execute_body`, `globals_mut` and the moving of globals, and fixed local functions.
+> "Before" in this lesson means commit `d1a81ea`. Compiler errors, timings and depth limits are
 > copied from real runs.
 
 ---
@@ -287,7 +288,10 @@ cargo run -q --release examples/functions.lox
 cargo run -q --release examples/fib.lox
 ```
 
-`fib(25)` takes **0.083–0.088 s** in a release build (three runs). It makes 242,785 calls, so each one
+`fib.lox` times `fib(30)`, which takes about **0.88 s** in a release build. The figures below are for the
+smaller `fib(25)`.
+
+`fib(25)` takes **0.083–0.088 s** (three runs). It makes 242,785 calls, so each one
 costs about 350 ns, including the comparison and arithmetic in the body. Every call creates a
 `HashMap` and allocates a `String` for the parameter name, just to hold one number. Compiled code will
 do the same job by adjusting a stack pointer.

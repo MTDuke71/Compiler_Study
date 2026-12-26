@@ -3,6 +3,7 @@ use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::ast::FunctionDecl;
+use crate::environment::Environment;
 use crate::interpreter::{Interpreter, Unwind};
 use crate::token::Literal;
 
@@ -46,15 +47,18 @@ impl fmt::Display for Clock {
     }
 }
 
-/// A function written in Lox.
-#[derive(Debug)]
+/// A function written in Lox: its code, plus the scope it was declared in.
 pub struct LoxFunction {
     declaration: Rc<FunctionDecl>,
+    closure: Environment,
 }
 
 impl LoxFunction {
-    pub fn new(declaration: Rc<FunctionDecl>) -> Self {
-        LoxFunction { declaration }
+    pub fn new(declaration: Rc<FunctionDecl>, closure: Environment) -> Self {
+        LoxFunction {
+            declaration,
+            closure,
+        }
     }
 }
 
@@ -69,11 +73,25 @@ impl LoxCallable for LoxFunction {
         interpreter: &mut Interpreter,
         arguments: Vec<Literal>,
     ) -> Result<Literal, String> {
-        match interpreter.execute_body(&self.declaration, arguments) {
+        // The parent is where the function was declared, not who is calling.
+        let scope = Environment::with_enclosing(&self.closure);
+        for (param, argument) in self.declaration.params.iter().zip(arguments) {
+            scope.define(&param.lexeme, argument);
+        }
+
+        match interpreter.execute_block(&self.declaration.body, scope) {
             Ok(()) => Ok(Literal::Nil),
             Err(Unwind::Return { value, .. }) => Ok(value),
             Err(Unwind::Error(message)) => Err(message),
         }
+    }
+}
+
+/// Not derived: the closure usually contains this very function, so printing
+/// it would never end.
+impl fmt::Debug for LoxFunction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self}")
     }
 }
 

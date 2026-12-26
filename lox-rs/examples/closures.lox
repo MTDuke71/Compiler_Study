@@ -1,0 +1,50 @@
+// Step 1C: closures. A function remembers the scope it was declared in.
+
+// `i` outlives the call that created it.
+fun makeCounter() {
+    var i = 0;
+    fun count() { i = i + 1; return i; }
+    return count;
+}
+var a = makeCounter();
+var b = makeCounter();
+print a();                  // 1
+print a();                  // 2
+print b();                  // 1    b has its own `i`
+
+// Two functions sharing one variable: a private balance.
+var deposit;
+var balance;
+{
+    var total = 0;
+    fun add(amount) { total = total + amount; }
+    fun read() { return total; }
+    deposit = add;
+    balance = read;
+}
+deposit(50);
+deposit(25);
+print balance();            // 75
+
+// Functions that build functions.
+fun compose(f, g) {
+    fun h(x) { return f(g(x)); }
+    return h;
+}
+fun increment(x) { return x + 1; }
+fun double(x) { return x * 2; }
+print compose(increment, double)(5);    // 11
+print compose(double, increment)(5);    // 12
+
+// A `for` loop has one `i`, shared by every closure made inside it.
+// A variable declared in the body is new each time round.
+var get_i;
+var get_j;
+for (var i = 0; i < 3; i = i + 1) {
+    var j = i;
+    fun read_i() { return i; }
+    fun read_j() { return j; }
+    if (i == 0) { get_i = read_i; get_j = read_j; }
+}
+print get_i();              // 3
+print get_j();              // 0

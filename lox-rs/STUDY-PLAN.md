@@ -100,6 +100,8 @@ This plan follows the Read -> Run -> Modify -> Understand cycle from the curricu
 
 **Goal:** Functions capture their enclosing environment.
 
+**Lesson:** [[04-semantics/closures]]
+
 ```lox
 fun makeCounter() {
   var i = 0;
@@ -115,8 +117,8 @@ counter(); // 2
 ```
 
 **What to build:**
-- When a function is declared, snapshot the current environment
-- When a function is called, use that snapshot (not the call-site environment)
+- When a function is declared, keep a shared handle to the current environment (not a copy)
+- When a function is called, use that environment as the parent (not the call-site environment)
 - This likely means moving from `Environment` cloning to `Rc<RefCell<Environment>>` — the biggest refactor in the project
 
 **Why this is hard:** The current `Environment` is cloned when entering a block. Closures need *shared* environments — two closures over the same variable must see each other's mutations. Clone won't cut it.

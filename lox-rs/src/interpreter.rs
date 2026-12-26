@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crate::ast::{Expr, FunctionDecl, Stmt};
+use crate::ast::{Expr, Stmt};
 use crate::callable::{Clock, LoxFunction};
 use crate::environment::Environment;
 use crate::token::{Literal, TokenType};
@@ -29,7 +29,7 @@ pub struct Interpreter {
 
 impl Interpreter {
     pub fn new() -> Self {
-        let mut env = Environment::new();
+        let env = Environment::new();
 
         // Native functions are ordinary global variables that hold a callable.
         env.define("clock", Literal::Callable(Rc::new(Clock)));
@@ -75,7 +75,8 @@ impl Interpreter {
                 self.environment.define(&name.lexeme, value);
             }
             Stmt::Block { statements } => {
-                self.execute_block(statements)?;
+                let scope = Environment::with_enclosing(&self.environment);
+                self.execute_block(statements, scope)?;
             }
             Stmt::If {
                 condition,
@@ -94,7 +95,10 @@ impl Interpreter {
                 }
             }
             Stmt::Function(declaration) => {
-                let function = LoxFunction::new(Rc::clone(declaration));
+                let function = LoxFunction::new(
+                    Rc::clone(declaration),
+                    self.environment.clone(),
+                );
                 self.environment.define(
                     &declaration.name.lexeme,
                     Literal::Callable(Rc::new(function)),
@@ -114,45 +118,16 @@ impl Interpreter {
         Ok(())
     }
 
-    fn execute_block(&mut self, statements: &[Stmt]) -> Result<(), Unwind> {
-        // Move (not clone) the current env into the enclosing position of a
-        // new inner scope. This way mutations to outer variables inside the
-        // block are preserved when we pop back.
-        let outer = std::mem::replace(&mut self.environment, Environment::new());
-        self.environment = Environment::with_enclosing(outer);
-
-        let result = statements.iter().try_for_each(|stmt| self.execute(stmt));
-
-        // Pop scope: discard inner locals, restore the (possibly mutated) enclosing env.
-        let inner = std::mem::replace(&mut self.environment, Environment::new());
-        self.environment = *inner.enclosing.unwrap();
-        result
-    }
-
-    /// Run a function body in a fresh scope whose parent is the globals.
-    ///
-    /// The parent is not the caller's scope: a function must not see the
-    /// locals of whoever happens to call it.
-    pub fn execute_body(
+    /// Run statements in `scope`, then go back to the current one, however
+    /// they ended. Blocks and function bodies both come through here.
+    pub fn execute_block(
         &mut self,
-        function: &FunctionDecl,
-        arguments: Vec<Literal>,
+        statements: &[Stmt],
+        scope: Environment,
     ) -> Result<(), Unwind> {
-        // Borrow the globals from the bottom of the caller's chain.
-        // TODO (Step 1C): use the scope the function was declared in.
-        let globals = std::mem::replace(self.environment.globals_mut(), Environment::new());
-        let mut frame = Environment::with_enclosing(globals);
-        for (param, argument) in function.params.iter().zip(arguments) {
-            frame.define(&param.lexeme, argument);
-        }
-
-        // `caller` waits in this Rust stack frame until the body is done.
-        let caller = std::mem::replace(&mut self.environment, frame);
-        let result = function.body.iter().try_for_each(|stmt| self.execute(stmt));
-        let frame = std::mem::replace(&mut self.environment, caller);
-
-        // Give the (possibly changed) globals back, however the body ended.
-        *self.environment.globals_mut() = *frame.enclosing.unwrap();
+        let previous = std::mem::replace(&mut self.environment, scope);
+        let result = statements.iter().try_for_each(|stmt| self.execute(stmt));
+        self.environment = previous;
         result
     }
 
@@ -683,5 +658,94 @@ mod tests {
         assert_eq!(add.to_string(), "<fn add>");
         feed(&mut interp, "add(1);");
         assert!(interp.had_runtime_error);
+    }
+
+    // ── Closures (Step 1C) ────────────────────────────────────
+
+    const MAKE_COUNTER: &str = "fun makeCounter() {
+                                    var i = 0;
+                                    fun count() { i = i + 1; return i; }
+                                    return count;
+                                }";
+
+    #[test]
+    fn closure_keeps_its_variable_after_the_function_ends() {
+        // LOX-SEM-088
+        let source = format!("{MAKE_COUNTER} var c = makeCounter(); c(); c(); var result = c();");
+        assert_eq!(result_of(&source), Literal::Number(3.0));
+    }
+
+    #[test]
+    fn each_call_makes_a_separate_closure() {
+        let source = format!(
+            "{MAKE_COUNTER} var a = makeCounter(); var b = makeCounter();
+             a(); a(); a(); var result = b();"
+        );
+        assert_eq!(result_of(&source), Literal::Number(1.0));
+    }
+
+    #[test]
+    fn closures_in_one_scope_share_its_variables() {
+        // LOX-SEM-090. One function writes, the other reads.
+        let source = "var set; var get;
+                      { var v = 1; fun s(x) { v = x; } fun g() { return v; } set = s; get = g; }
+                      set(42); var result = get();";
+        assert_eq!(result_of(source), Literal::Number(42.0));
+    }
+
+    #[test]
+    fn closure_captures_the_variable_not_its_value() {
+        let source = "var result;
+                      { var v = 1; fun get() { return v; } v = 2; result = get(); }";
+        assert_eq!(result_of(source), Literal::Number(2.0));
+    }
+
+    #[test]
+    fn parameters_can_be_captured() {
+        let source = "fun adder(n) { fun add(x) { return x + n; } return add; }
+                      var add10 = adder(10); var add1 = adder(1);
+                      var result = add10(5) * 100 + add1(5);";
+        assert_eq!(result_of(source), Literal::Number(1506.0));
+    }
+
+    #[test]
+    fn local_functions_can_recurse() {
+        let source = "var result;
+                      { fun fact(n) { if (n < 2) return 1; return n * fact(n - 1); }
+                        result = fact(5); }";
+        assert_eq!(result_of(source), Literal::Number(120.0));
+    }
+
+    #[test]
+    fn closure_uses_the_declaring_scope_not_the_callers() {
+        // LOX-SEM-089. Both scopes have an `x`, and neither is global.
+        let source = r#"fun make() { var x = "declared"; fun get() { return x; } return get; }
+                        fun caller(f) { var x = "caller's"; return f(); }
+                        var result = caller(make());"#;
+        assert_eq!(result_of(source), Literal::String("declared".to_string()));
+    }
+
+    #[test]
+    fn loop_variable_is_shared_but_body_variables_are_not() {
+        // `for` declares `i` once, outside the loop. `j` is new each time round.
+        let source = "var get_i; var get_j;
+                      for (var i = 0; i < 3; i = i + 1) {
+                          var j = i;
+                          fun gi() { return i; }
+                          fun gj() { return j; }
+                          if (i == 0) { get_i = gi; get_j = gj; }
+                      }
+                      var result = get_i() * 10 + get_j();";
+        assert_eq!(result_of(source), Literal::Number(30.0));
+    }
+
+    #[test]
+    fn debug_output_of_a_closure_is_finite() {
+        // A function's scope contains the function, so a derived Debug
+        // would print in circles until the stack ran out.
+        let mut interp = Interpreter::new();
+        feed(&mut interp, "fun f() {}");
+        let f = interp.environment.get("f").unwrap();
+        assert_eq!(format!("{f:?}"), "Callable(<fn f>)");
     }
 }

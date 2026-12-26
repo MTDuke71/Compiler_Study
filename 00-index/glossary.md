@@ -309,6 +309,12 @@ Whether operators group left-to-right or right-to-left:
 - **Right**: `a = b = c` = `a = (b = c)`
 - See: [[03-parsing/precedence-and-associativity]]
 
+### Closure
+A function together with the scope it was declared in:
+- Captures variables, not their values, so later changes are visible
+- Keeps its scope alive after the block or call that created it has ended
+- See: [[04-semantics/closures]]
+
 ### First-Class Value
 A value with no special restrictions:
 - Can be stored in a variable, passed as an argument, and returned from a call
