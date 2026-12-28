@@ -81,7 +81,7 @@ impl LoxCallable for LoxFunction {
 
         match interpreter.execute_block(&self.declaration.body, scope) {
             Ok(()) => Ok(Literal::Nil),
-            Err(Unwind::Return { value, .. }) => Ok(value),
+            Err(Unwind::Return(value)) => Ok(value),
             Err(Unwind::Error(message)) => Err(message),
         }
     }

@@ -278,7 +278,7 @@ A data structure tracking:
 - Scope information
 - Type information
 - Declaration locations
-- See: [[04-semantics/symbol-tables]]
+- See: [[04-semantics/symbol-tables]] [[04-semantics/resolver]]
 
 ### Token
 The output unit of lexical analysis:
@@ -358,6 +358,18 @@ The region where a name binding is valid:
 - Lexical scope: Determined by source code structure
 - Dynamic scope: Determined by runtime call stack
 - See: [[04-semantics/scope]] [[04-semantics/functions-and-return]]
+
+### Resolver
+A pass that matches each use of a name to one variable, before the program runs:
+- Records how many scopes outward each local variable lives
+- Also reports mistakes that depend only on scopes, such as a top-level `return`
+- See: [[04-semantics/resolver]]
+
+### Static Analysis
+Learning about a program without running it:
+- Visits every path once, including ones that would never be taken
+- Examples: the resolver, type checking, data flow analysis
+- See: [[04-semantics/resolver]] [[06-optimization/data-flow]]
 
 ### Unwinding
 Leaving several nested constructs at once, cleaning up each one on the way out:

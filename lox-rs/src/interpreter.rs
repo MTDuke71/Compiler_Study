@@ -12,7 +12,7 @@ use crate::token::{Literal, TokenType};
 #[derive(Debug)]
 pub enum Unwind {
     Error(String),
-    Return { value: Literal, line: usize },
+    Return(Literal),
 }
 
 /// Lets `?` turn a failed expression into a failed statement.
@@ -22,20 +22,25 @@ impl From<String> for Unwind {
     }
 }
 
+/// Runs a program that the resolver has already been over.
 pub struct Interpreter {
+    /// The current scope.
     pub environment: Environment,
+    /// The outermost scope, always at hand.
+    globals: Environment,
     pub had_runtime_error: bool,
 }
 
 impl Interpreter {
     pub fn new() -> Self {
-        let env = Environment::new();
+        let globals = Environment::new();
 
         // Native functions are ordinary global variables that hold a callable.
-        env.define("clock", Literal::Callable(Rc::new(Clock)));
+        globals.define("clock", Literal::Callable(Rc::new(Clock)));
 
         Interpreter {
-            environment: env,
+            environment: globals.clone(),
+            globals,
             had_runtime_error: false,
         }
     }
@@ -45,9 +50,7 @@ impl Interpreter {
             if let Err(unwind) = self.execute(stmt) {
                 let msg = match unwind {
                     Unwind::Error(msg) => msg,
-                    Unwind::Return { line, .. } => {
-                        format!("[line {line}] Can't return from top-level code.")
-                    }
+                    Unwind::Return(_) => unreachable!("the resolver rejects this"),
                 };
                 eprintln!("Runtime error: {msg}");
                 self.had_runtime_error = true;
@@ -104,15 +107,12 @@ impl Interpreter {
                     Literal::Callable(Rc::new(function)),
                 );
             }
-            Stmt::Return { keyword, value } => {
+            Stmt::Return { value, .. } => {
                 let value = match value {
                     Some(expr) => self.evaluate(expr)?,
                     None => Literal::Nil,
                 };
-                return Err(Unwind::Return {
-                    value,
-                    line: keyword.line,
-                });
+                return Err(Unwind::Return(value));
             }
         }
         Ok(())
@@ -129,6 +129,14 @@ impl Interpreter {
         let result = statements.iter().try_for_each(|stmt| self.execute(stmt));
         self.environment = previous;
         result
+    }
+
+    /// The scope a resolved variable lives in.
+    fn scope_at(&self, depth: Option<usize>) -> &Environment {
+        match depth {
+            Some(depth) => self.environment.ancestor(depth),
+            None => &self.globals,
+        }
     }
 
     // ── Expressions ───────────────────────────────────────────
@@ -184,11 +192,11 @@ impl Interpreter {
                 }
             }
 
-            Expr::Variable { name } => self.environment.get(&name.lexeme),
+            Expr::Variable { name, depth } => self.scope_at(*depth).get(&name.lexeme),
 
-            Expr::Assign { name, value } => {
+            Expr::Assign { name, value, depth } => {
                 let val = self.evaluate(value)?;
-                self.environment.assign(&name.lexeme, val.clone())?;
+                self.scope_at(*depth).assign(&name.lexeme, val.clone())?;
                 Ok(val)
             }
 
@@ -279,6 +287,7 @@ mod tests {
     use super::*;
     use crate::ast::Stmt;
     use crate::parser::Parser;
+    use crate::resolver::Resolver;
     use crate::scanner::Scanner;
 
     /// Scan → parse → evaluate a single expression (no trailing semicolon needed).
@@ -300,7 +309,8 @@ mod tests {
         let mut scanner = Scanner::new(source);
         let tokens = scanner.scan_tokens();
         let mut parser = Parser::new(tokens);
-        let stmts = parser.parse();
+        let mut stmts = parser.parse();
+        Resolver::resolve(&mut stmts).expect("Test source must resolve");
         let mut interp = Interpreter::new();
         interp.interpret(&stmts);
         interp.had_runtime_error
@@ -540,8 +550,9 @@ mod tests {
     fn feed(interp: &mut Interpreter, source: &str) {
         let tokens = Scanner::new(source).scan_tokens();
         let mut parser = Parser::new(tokens);
-        let stmts = parser.parse();
+        let mut stmts = parser.parse();
         assert!(!parser.had_error, "Test source must parse");
+        Resolver::resolve(&mut stmts).expect("Test source must resolve");
         interp.interpret(&stmts);
     }
 
@@ -642,15 +653,6 @@ mod tests {
     }
 
     #[test]
-    fn top_level_return_is_an_error_and_stops_the_program() {
-        // The resolver (LOX-SEM-145) will catch this before the program runs.
-        let mut interp = Interpreter::new();
-        feed(&mut interp, "var result = 1; { return; } result = 2;");
-        assert!(interp.had_runtime_error);
-        assert_eq!(interp.environment.get("result"), Ok(Literal::Number(1.0)));
-    }
-
-    #[test]
     fn lox_functions_check_arity_and_print_their_name() {
         let mut interp = Interpreter::new();
         feed(&mut interp, "fun add(a, b) { return a + b; }");
@@ -747,5 +749,56 @@ mod tests {
         feed(&mut interp, "fun f() {}");
         let f = interp.environment.get("f").unwrap();
         assert_eq!(format!("{f:?}"), "Callable(<fn f>)");
+    }
+
+    // ── Resolved variables (Phase 2) ──────────────────────────
+
+    #[test]
+    fn a_variable_keeps_its_meaning_when_a_later_one_shadows_it() {
+        // The bug CI Ch 11 is built around. Both calls must see the global.
+        let source = r#"var a = "global "; var result = "";
+                        { fun show() { result = result + a; }
+                          show(); var a = "block "; show(); }"#;
+        assert_eq!(
+            result_of(source),
+            Literal::String("global global ".to_string())
+        );
+    }
+
+    #[test]
+    fn assignment_reaches_the_variable_it_was_written_for() {
+        let source = "var a = 1; var result;
+                      { fun set() { a = 2; } var a = 10; set(); result = a; }
+                      result = result * 10 + a;";
+        assert_eq!(result_of(source), Literal::Number(102.0));
+    }
+
+    #[test]
+    fn shadowing_picks_the_nearest_variable() {
+        let source = "var a = 1; var result;
+                      { var a = 2; { var a = 3; { result = a; } result = result * 10 + a; }
+                        result = result * 10 + a; }
+                      result = result * 10 + a;";
+        assert_eq!(result_of(source), Literal::Number(3321.0));
+    }
+
+    #[test]
+    fn globals_are_found_at_runtime() {
+        // LOX-SEM-142: `later` does not exist yet when `f` is declared.
+        let source = "fun f() { return later; } var later = 7; var result = f();";
+        assert_eq!(result_of(source), Literal::Number(7.0));
+    }
+
+    #[test]
+    fn closures_survive_from_one_repl_line_to_the_next() {
+        let mut interp = Interpreter::new();
+        feed(&mut interp, MAKE_COUNTER);
+        feed(&mut interp, "var c = makeCounter(); c();");
+        feed(&mut interp, "{ var x = 1; { var y = 2; x + y; } }");
+        feed(&mut interp, "var result = c();");
+        assert_eq!(
+            interp.environment.get("result"),
+            Ok(Literal::Number(2.0))
+        );
     }
 }

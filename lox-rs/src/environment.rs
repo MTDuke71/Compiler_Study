@@ -37,24 +37,36 @@ impl Environment {
         self.0.values.borrow_mut().insert(name.to_string(), value);
     }
 
+    /// Read a variable of this scope. Enclosing scopes are not searched: the
+    /// resolver has already worked out which scope to ask.
     pub fn get(&self, name: &str) -> Result<Literal, String> {
-        if let Some(value) = self.0.values.borrow().get(name) {
-            return Ok(value.clone());
-        }
-        match &self.0.enclosing {
-            Some(enclosing) => enclosing.get(name),
+        match self.0.values.borrow().get(name) {
+            Some(value) => Ok(value.clone()),
             None => Err(format!("Undefined variable '{name}'.")),
         }
     }
 
+    /// Change a variable of this scope. It must already exist.
     pub fn assign(&self, name: &str, value: Literal) -> Result<(), String> {
-        if let Some(slot) = self.0.values.borrow_mut().get_mut(name) {
-            *slot = value;
-            return Ok(());
-        }
-        match &self.0.enclosing {
-            Some(enclosing) => enclosing.assign(name, value),
+        match self.0.values.borrow_mut().get_mut(name) {
+            Some(slot) => {
+                *slot = value;
+                Ok(())
+            }
             None => Err(format!("Undefined variable '{name}'.")),
         }
+    }
+
+    /// The scope `depth` steps outward. 0 is this one.
+    pub fn ancestor(&self, depth: usize) -> &Environment {
+        let mut scope = self;
+        for _ in 0..depth {
+            scope = scope
+                .0
+                .enclosing
+                .as_ref()
+                .expect("the resolver counted more scopes than there are");
+        }
+        scope
     }
 }

@@ -45,9 +45,9 @@ fn pretty(e: &Expr) -> String {
         // checker doesn't let us skip them, which is actually the point —
         // when you later add a new Expr variant, the compiler walks you to
         // every consumer that needs updating. No silent gaps.
-        Expr::Variable { name } => name.lexeme.clone(),
+        Expr::Variable { name, .. } => name.lexeme.clone(),
 
-        Expr::Assign { name, value } => {
+        Expr::Assign { name, value, .. } => {
             format!("(= {} {})", name.lexeme, pretty(value))
         }
 

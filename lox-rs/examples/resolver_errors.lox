@@ -1,0 +1,13 @@
+// None of this runs, not even the first line. The resolver reports all
+// three mistakes at once, including the one in a branch never taken.
+print "never printed";
+
+if (false) {
+    var a = a;              // reads itself
+}
+
+fun f(b) {
+    var b = 1;              // already a parameter
+}
+
+return 5;                   // not inside a function

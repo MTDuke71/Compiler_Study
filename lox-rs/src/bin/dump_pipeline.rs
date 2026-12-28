@@ -7,6 +7,8 @@
 //!   0_source.lox      — copy of the original source
 //!   1_tokens.txt      — token stream from the scanner
 //!   2_ast.txt         — AST from the parser (pretty-printed)
+//!   2b_resolved.txt   — the same AST after the resolver, with the depth of
+//!                        every local variable filled in
 //!   3_execution.txt   — interpreter output (print stmts go to stdout,
 //!                        which is tee'd to the file)
 
@@ -17,6 +19,7 @@ use std::path::Path;
 use lox_rs::ast::{Expr, Stmt};
 use lox_rs::interpreter::Interpreter;
 use lox_rs::parser::Parser;
+use lox_rs::resolver::Resolver;
 use lox_rs::scanner::Scanner;
 use lox_rs::token::Token;
 
@@ -54,7 +57,7 @@ fn main() {
     // ── Phase 2: Parsing ──────────────────────────────────────
     eprintln!("\n=== Phase 2: Parsing (tokens -> AST) ===");
     let mut parser = Parser::new(tokens);
-    let statements = parser.parse();
+    let mut statements = parser.parse();
     if parser.had_error {
         eprintln!("Parser errors — aborting.");
         std::process::exit(65);
@@ -63,6 +66,18 @@ fn main() {
     let ast_text = format_ast(&statements);
     fs::write(out_dir.join("2_ast.txt"), &ast_text).unwrap();
     eprintln!("  {stmt_count} top-level statements -> output/2_ast.txt");
+
+    // ── Phase 2b: Resolving ───────────────────────────────────
+    eprintln!("\n=== Phase 2b: Resolving (names -> scopes) ===");
+    if let Err(errors) = Resolver::resolve(&mut statements) {
+        for error in errors {
+            eprintln!("  {error}");
+        }
+        eprintln!("Resolver errors — aborting.");
+        std::process::exit(65);
+    }
+    fs::write(out_dir.join("2b_resolved.txt"), format_ast(&statements)).unwrap();
+    eprintln!("  local variables now have a depth -> output/2b_resolved.txt");
 
     // ── Phase 3: Interpretation ───────────────────────────────
     eprintln!("\n=== Phase 3: Interpretation (AST -> runtime output) ===");
@@ -81,6 +96,7 @@ fn main() {
     eprintln!("  output/0_source.lox    — original source");
     eprintln!("  output/1_tokens.txt    — token stream ({token_count} tokens)");
     eprintln!("  output/2_ast.txt       — abstract syntax tree ({stmt_count} stmts)");
+    eprintln!("  output/2b_resolved.txt — the same tree, with variable depths");
     eprintln!("  output/3_execution.txt — execution results (stdout)");
 }
 
@@ -185,6 +201,11 @@ fn fmt_stmt(out: &mut String, stmt: &Stmt, depth: usize) {
     }
 }
 
+/// Globals, and everything the resolver hasn't seen yet, show nothing.
+fn fmt_depth(depth: Option<usize>) -> String {
+    depth.map_or(String::new(), |d| format!(" depth {d}"))
+}
+
 fn fmt_expr(out: &mut String, expr: &Expr, depth: usize) {
     let pad = "  ".repeat(depth);
     match expr {
@@ -204,11 +225,11 @@ fn fmt_expr(out: &mut String, expr: &Expr, depth: usize) {
             writeln!(out, "{pad}Grouping").unwrap();
             fmt_expr(out, expression, depth + 1);
         }
-        Expr::Variable { name } => {
-            writeln!(out, "{pad}Var({})", name.lexeme).unwrap();
+        Expr::Variable { name, depth: scopes } => {
+            writeln!(out, "{pad}Var({}){}", name.lexeme, fmt_depth(*scopes)).unwrap();
         }
-        Expr::Assign { name, value } => {
-            writeln!(out, "{pad}Assign '{}'", name.lexeme).unwrap();
+        Expr::Assign { name, value, depth: scopes } => {
+            writeln!(out, "{pad}Assign '{}'{}", name.lexeme, fmt_depth(*scopes)).unwrap();
             fmt_expr(out, value, depth + 1);
         }
         Expr::Logical { left, operator, right } => {

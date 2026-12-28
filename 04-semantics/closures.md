@@ -3,14 +3,15 @@
 ## Links
 - Up: [[04-semantics/README]]
 - Related: [[04-semantics/functions-and-return]] [[04-semantics/scope]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[zettel/Z0022-stack-heap-allocation]] [[Stanford/lecture-60-activation-records]] [[Stanford/lecture-91-reference-counting]] [[01-foundations/language-as-state]]
-- Down: —
+- Down: [[04-semantics/resolver]]
 
 **Step:** 1C of [[lox-rs/STUDY-PLAN]] (Phase 1: Functions and Closures)
 **Read alongside:** *Crafting Interpreters* Ch 10, "Local Functions and Closures"
 **Learning mode:** Read → Run → Modify → Understand
 
-> **Status of the code:** this step is already applied in `lox-rs/src`, so you can run it and change it
-> there. "Before" in this lesson means commit `2584a33`. Timings, memory figures and depth limits are
+> **Status of the code:** this lesson describes commit `efbbb36`. The resolver ([[04-semantics/resolver]]) has
+> since fixed `showA`, and now rejects the "Break It" program that redeclares a parameter.
+> "Before" in this lesson means commit `2584a33`. Timings, memory figures and depth limits are
 > copied from real runs.
 
 ---

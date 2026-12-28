@@ -242,10 +242,11 @@ impl Parser {
         if self.match_types(&[TokenType::Equal]) {
             let value = self.assignment()?;
 
-            if let Expr::Variable { name } = expr {
+            if let Expr::Variable { name, .. } = expr {
                 return Ok(Expr::Assign {
                     name,
                     value: Box::new(value),
+                    depth: None,
                 });
             }
 
@@ -416,6 +417,7 @@ impl Parser {
         if self.match_types(&[TokenType::Identifier]) {
             return Ok(Expr::Variable {
                 name: self.previous().clone(),
+                depth: None,
             });
         }
         if self.match_types(&[TokenType::LeftParen]) {

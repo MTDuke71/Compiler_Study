@@ -144,6 +144,8 @@ counter(); // 2
 
 **Goal:** A new AST walk that resolves variable references before interpretation.
 
+**Lesson:** [[04-semantics/resolver]] (covers 2A and 2B)
+
 **What to build:**
 - A `Resolver` struct that walks the AST
 - For each variable use, compute the "depth" (how many scopes out)
@@ -153,7 +155,7 @@ counter(); // 2
 **Key design decision:** How to identify expressions for the side table. CI uses object identity (Java). In Rust, you'll need another approach:
 - Assign each `Expr` a unique ID
 - Use a `HashMap<*const Expr, usize>` (raw pointer as key)
-- Thread resolution depth into the AST nodes themselves
+- Thread resolution depth into the AST nodes themselves (**chosen**: IDs and pointers can clash between REPL lines)
 
 **Connect to theory:**
 - [[06-optimization/constant-folding]]: The resolver is an optimization pass — same concept, different target. Instead of folding constants, you're folding scope lookups.

@@ -3,6 +3,7 @@ mod callable;
 mod environment;
 mod interpreter;
 mod parser;
+mod resolver;
 mod scanner;
 mod token;
 
@@ -10,6 +11,7 @@ use std::io::{self, BufRead, Write};
 
 use interpreter::Interpreter;
 use parser::Parser;
+use resolver::Resolver;
 use scanner::Scanner;
 
 fn main() {
@@ -66,9 +68,16 @@ fn run(source: &str, interpreter: &mut Interpreter) -> i32 {
     }
 
     let mut parser = Parser::new(tokens);
-    let statements = parser.parse();
+    let mut statements = parser.parse();
 
     if parser.had_error {
+        return 65;
+    }
+
+    if let Err(errors) = Resolver::resolve(&mut statements) {
+        for error in errors {
+            eprintln!("{error}");
+        }
         return 65;
     }
 

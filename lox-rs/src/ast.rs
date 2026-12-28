@@ -20,12 +20,16 @@ pub enum Expr {
         operator: Token,
         right: Box<Expr>,
     },
+    /// `depth` is filled in by the resolver: how many scopes outward the
+    /// variable lives, or `None` for a global. The parser leaves it `None`.
     Variable {
         name: Token,
+        depth: Option<usize>,
     },
     Assign {
         name: Token,
         value: Box<Expr>,
+        depth: Option<usize>,
     },
     Logical {
         left: Box<Expr>,

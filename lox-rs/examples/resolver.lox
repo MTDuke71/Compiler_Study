@@ -1,0 +1,25 @@
+// Phase 2: each name is matched to one variable before the program runs.
+
+var a = "global";
+{
+    fun showA() { print a; }
+    showA();                // global
+    var a = "block";
+    showA();                // global (it was "block" before the resolver)
+    print a;                // block
+}
+
+// Assignment follows the same rule.
+var count = 0;
+{
+    fun bump() { count = count + 1; }
+    var count = 100;
+    bump();
+    print count;            // 100
+}
+print count;                // 1
+
+// Globals are still looked up while running, so order doesn't matter.
+fun isEven(n) { if (n == 0) return true; return isOdd(n - 1); }
+fun isOdd(n) { if (n == 0) return false; return isEven(n - 1); }
+print isEven(10);           // true
