@@ -1,0 +1,3 @@
+print !true;    // out: false
+print !false;   // out: true
+print !!true;   // out: true
