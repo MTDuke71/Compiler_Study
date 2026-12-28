@@ -1,0 +1,3 @@
+print 1;
+print nil * 2;
+print 2;

@@ -3,7 +3,7 @@
 ## Links
 - Up: [[04-semantics/README]]
 - Related: [[04-semantics/closures]] [[04-semantics/scope]] [[04-semantics/symbol-tables]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[Stanford/lecture-44-scope]] [[Stanford/lecture-45-symbol-tables]] [[zettel/Z0004-invariants]] [[zettel/Z0005-compiler-phases]]
-- Down: —
+- Down: [[07-codegen/expressions-to-riscv]]
 
 **Step:** 2A and 2B of [[lox-rs/STUDY-PLAN]] (Phase 2: Variable Resolution)
 **Read alongside:** *Crafting Interpreters* Ch 11, "Resolving and Binding"

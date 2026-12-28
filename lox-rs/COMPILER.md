@@ -1,0 +1,92 @@
+# The Lox Compiler
+
+## Links
+- Up: [[README]]
+- Related: [[lox-rs/SCORECARD]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[00-index/holiday-schedule-2026-12]] [[lox-riscv-compiler-plan]]
+- Down: [[07-codegen/expressions-to-riscv]]
+
+Compiles a subset of Lox to 64-bit RISC-V. The interpreter is the reference: a compiled program must
+produce the same output, the same errors and the same exit code.
+
+## Compared With the Interpreter
+
+```
+                                Lox source
+                                    ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ SHARED FRONT END                                                     │
+│                                                                      │
+│ Scanner    scanner.rs     characters → tokens                        │
+│ Parser     parser.rs      tokens → tree                              │
+│ Resolver   resolver.rs    names → scopes, and scope errors           │
+└────────────────┬─────────────────────────────────────┬───────────────┘
+                 │                                     │
+                 ▼ tree                                ▼ tree
+┌────────────────────────────────┐    ┌────────────────────────────────┐
+│ INTERPRETER ONLY               │    │ COMPILER ONLY                  │
+│                                │    │                                │
+│ Interpreter   interpreter.rs   │    │ Lowering      lower.rs         │
+│   walks the tree and does      │    │   tree → IR (ir.rs)            │
+│   the work itself              │    │                                │
+│                                │    │ Code generator   codegen.rs    │
+│ Environment   environment.rs   │    │   IR → RISC-V assembly         │
+│   variables, looked up by name │    │                                │
+│                                │    │ Link             run.sh        │
+│ Callable      callable.rs      │    │   assembly + runtime → program │
+│   functions, closures, clock() │    ├────────────────────────────────┤
+│                                │    │ IN THE COMPILED PROGRAM        │
+│                                │    │                                │
+│                                │    │ Generated code   does the work │
+│                                │    │ Runtime          runtime.rs    │
+│                                │    │   start, print, stop on error  │
+└────────────────┬───────────────┘    └────────────────┬───────────────┘
+                 ▼ runs on your PC                     ▼ runs on QEMU
+              output                                output
+                    └────── must be identical ──────┘
+```
+
+The interpreter does the work while it reads the tree. The compiler is finished before the work starts:
+only the generated code and the runtime exist when the program runs.
+
+`nanbox.rs` is used on both sides of the line inside the right-hand box, so that the code generator and the
+runtime agree on what a value looks like.
+
+## Files
+
+| File | Job |
+|---|---|
+| `src/ir.rs` | The IR, and how it prints |
+| `src/lower.rs` | Tree → IR |
+| `src/codegen.rs` | IR → RISC-V assembly |
+| `src/nanbox.rs` | How a value looks in 64 bits. Shared by the compiler and the runtime |
+| `src/bin/loxc.rs` | The command that runs it all |
+| `runtime/runtime.rs` | Linked into every program: start, print, stop on an error |
+| `runtime/run.sh` | Links and runs, in WSL |
+| `tests/compiled/` | Lox programs run both ways by `tests/compiled.rs` |
+| `tests/loxcraft.rs` | Scores both on the 247 programs in `loxcraft/examples` |
+| `tests/loxcraft_results.txt` | Which of them pass. Updated by the test when more do |
+
+## The Compiled Subset
+
+| Step | Lox features | Status |
+|---|---|---|
+| 1 | Numbers, booleans, `nil`, arithmetic, comparison, `==`, `!`, `print` | Done |
+| 2 | Variables, blocks, `if`, `while`, `for`, `and`, `or` | Next |
+| 3 | Functions that don't capture variables, `return`, recursion | |
+| Not planned yet | Strings, closures, classes | |
+
+Anything outside the subset is rejected with a message before the program runs.
+
+## Decisions
+
+| Question | Choice | Reason |
+|---|---|---|
+| Numbers | Doubles | Lox has only one kind of number |
+| Telling types apart at runtime | NaN boxing | A Lox variable can change type, and errors must match the interpreter |
+| IR | Three-address instructions in basic blocks | The form that data flow analysis, SSA and register allocation work on |
+| Where values live | One stack slot per virtual register | Simple and correct first. Register allocation comes later |
+| Runtime | Rust without its standard library | Prints numbers with the same code as the interpreter. The WSL cross-compiler has no C library |
+
+**If the target becomes the RP2350** (Raspberry Pi Pico 2): its Hazard3 RISC-V cores are 32-bit and have
+no floating-point unit. Doubles would then need software routines and two registers each, so the
+arithmetic part of `codegen.rs` would change. The IR would not.

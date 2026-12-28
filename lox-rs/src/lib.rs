@@ -1,7 +1,11 @@
 pub mod ast;
 pub mod callable;
+pub mod codegen;
 pub mod environment;
 pub mod interpreter;
+pub mod ir;
+pub mod lower;
+pub mod nanbox;
 pub mod parser;
 pub mod resolver;
 pub mod scanner;

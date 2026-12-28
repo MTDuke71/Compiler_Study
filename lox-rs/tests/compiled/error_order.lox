@@ -1,0 +1,2 @@
+// Both sides fail, with different messages. The left one has to win.
+print -true + (1 + nil);

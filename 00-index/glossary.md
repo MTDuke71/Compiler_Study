@@ -95,7 +95,7 @@ An IR format where:
 - Each instruction has at most 3 addresses (result, operand1, operand2)
 - Example: `t1 = a + b` instead of nested expressions
 - Linear representation, easier to optimize than trees
-- See: [[05-ir/three-address-code]]
+- See: [[05-ir/three-address-code]] [[07-codegen/expressions-to-riscv]]
 
 ---
 
@@ -315,11 +315,28 @@ A function together with the scope it was declared in:
 - Keeps its scope alive after the block or call that created it has ended
 - See: [[04-semantics/closures]]
 
+### Differential Testing
+Running the same input through two implementations and comparing the results:
+- Example: a Lox program run by the interpreter and by the compiled binary
+- Finds wrong answers without anyone writing down the right ones
+- See: [[07-codegen/expressions-to-riscv]]
+
 ### First-Class Value
 A value with no special restrictions:
 - Can be stored in a variable, passed as an argument, and returned from a call
 - Lox functions are first-class, so the callee in `f()` can be any expression
 - See: [[04-semantics/callables-and-native-functions]]
+
+### Lowering
+Translating a program from one representation to another that is closer to the machine:
+- Example: turning the tree into three-address code
+- See: [[07-codegen/expressions-to-riscv]]
+
+### NaN Boxing
+Storing any value of a dynamically typed language in the 64 bits of a double:
+- Numbers are ordinary doubles
+- Everything else uses "not a number" bit patterns that arithmetic never produces
+- See: [[07-codegen/expressions-to-riscv]]
 
 ### Native Function
 A function callable from the source language but implemented in the host language:
@@ -387,6 +404,12 @@ A data structure linking:
 The reverse of use-def:
 - Each **definition** of a variable
 - To all its possible **uses**
+
+### Virtual Register
+A name for one intermediate result in the IR:
+- There is no limit on how many a program uses
+- Register allocation later maps them to real registers or stack slots
+- See: [[07-codegen/expressions-to-riscv]] [[07-codegen/registers-are-scarce]]
 
 ---
 

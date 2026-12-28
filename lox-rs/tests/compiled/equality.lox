@@ -1,0 +1,10 @@
+print 1 == 1;         print 1 == 2;         print 1 != 2;
+print true == true;   print true == false;  print true != false;
+print nil == nil;     print nil != nil;     print nil == false;
+print 0 == false;     print 1 == true;      print 0 == nil;
+
+// Same number, different bits. Then the reverse: same bits, not equal.
+print 0 == -0;
+print 0 / 0 == 0 / 0;
+print 0 / 0 != 0 / 0;
+print (1 < 2) == true;

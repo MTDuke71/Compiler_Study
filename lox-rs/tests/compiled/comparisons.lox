@@ -1,0 +1,10 @@
+print 1 < 2;    print 2 < 1;    print 1 < 1;
+print 1 <= 2;   print 2 <= 1;   print 1 <= 1;
+print 1 > 2;    print 2 > 1;    print 1 > 1;
+print 1 >= 2;   print 2 >= 1;   print 1 >= 1;
+
+// Not-a-number: every ordering is false, so >= is not the opposite of <.
+print 0 / 0 < 1;
+print 0 / 0 >= 1;
+print 0 / 0 > 1;
+print 0 / 0 <= 1;

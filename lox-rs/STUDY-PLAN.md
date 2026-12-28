@@ -183,6 +183,8 @@ counter(); // 2
 
 ---
 
+> **Phases 3 and 4 are postponed** until the compiler handles a small subset of Lox. See [[lox-rs/COMPILER]].
+
 ### Phase 3: Classes (Ch 12)
 
 **Where Lox gets object-oriented.** This is a big chapter but the groundwork from Phase 1 (callable trait, closures) makes it tractable.
