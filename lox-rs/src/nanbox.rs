@@ -26,6 +26,22 @@ pub const TRUE: u64 = NOT_A_NUMBER_TAG + 3;
 /// reaches this far up.
 pub const STRING_TAG: u64 = 1 << 63 | NOT_A_NUMBER_TAG;
 
+/// The same for functions. The address leads to an object with one thing in it:
+/// the address of the function's description, which is part of the program file:
+///
+/// ```text
+/// 8 bytes   address of the code
+/// 8 bytes   number of parameters
+/// a string  what `print` shows, in the layout described above
+/// ```
+///
+/// The object looks superfluous, but every time a `fun` runs, it has to make a
+/// function that is only equal to itself.
+pub const FUNCTION_TAG: u64 = 1 << 49 | NOT_A_NUMBER_TAG;
+
+/// An address uses fewer bits than this. Above them is the tag.
+pub const ADDRESS_BITS: u32 = 48;
+
 /// Messages for `lox_type_error`, which is passed an index into this list.
 pub const TYPE_ERRORS: [&str; 3] = [
     "Operand must be a number.",

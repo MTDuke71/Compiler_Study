@@ -1,0 +1,38 @@
+fun greet(name) { print "hello " + name; }
+greet("world");
+greet("again");
+
+fun add(a, b) { return a + b; }
+print add(1, 2);
+print add("a", "b");
+print add(add(1, 2), add(3, 4)) * add(5, 6);
+
+// Without a return, the result is nil.
+fun empty() {}
+print empty();
+print greet("result");
+fun bare_return() { return; }
+print bare_return();
+
+// Parameters and locals belong to one call. Globals are shared.
+var count = 0;
+fun change(n) { n = n + 1; var count2 = n; count = count + 1; return count2; }
+var n = 10;
+print change(n);
+print n;
+print count;
+
+// A parameter hides a global, and a block hides a parameter.
+fun hide(n) { { var n = "inner"; print n; } print n; }
+hide("parameter");
+print n;
+
+// A global that is defined after the function, but before the call.
+fun early() { return late; }
+var late = "late";
+print early();
+
+// The newest definition counts.
+fun again() { return 1; }
+fun again() { return 2; }
+print again();

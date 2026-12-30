@@ -306,7 +306,7 @@ Filling in the target of a jump later, once the code it jumps to exists:
 Everything one running call needs: arguments, locals, and how to get back to the caller
 - **Control link**: points to the caller's record (who called me)
 - **Access link**: points to the enclosing scope's record (where my names are looked up)
-- See: [[Stanford/lecture-60-activation-records]] [[04-semantics/functions-and-return]]
+- See: [[Stanford/lecture-60-activation-records]] [[04-semantics/functions-and-return]] [[07-codegen/functions-and-stack-frames]]
 
 ### Arity
 The number of arguments a function expects:
@@ -324,6 +324,12 @@ Whether operators group left-to-right or right-to-left:
 The simplest way to hand out memory: keep one pointer, and move it along by the size of each request.
 - Allocating takes a few instructions. Freeing a single object is impossible
 - See: [[07-codegen/strings-and-the-heap]]
+
+### Calling Convention
+The agreement about which registers and stack slots carry arguments, results and return addresses:
+- Lets code from different compilers call each other
+- **Caller-saved** registers may be destroyed by a call, **callee-saved** ones may not
+- See: [[07-codegen/calling-conventions]]
 
 ### Closure
 A function together with the scope it was declared in:
@@ -425,6 +431,11 @@ Learning about a program without running it:
 The last line of a basic block, which says where to go next:
 - In `lox-rs`: `jump`, `branch` or `return`
 - See: [[05-ir/cfg]]
+
+### Unreachable Code
+Code that no path through the program leads to, such as anything after a `return`:
+- Found by following every arrow from the first block. What isn't reached can be dropped
+- See: [[07-codegen/functions-and-stack-frames]]
 
 ### Unwinding
 Leaving several nested constructs at once, cleaning up each one on the way out:

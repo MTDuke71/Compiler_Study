@@ -1,5 +1,5 @@
 # Written by tests/loxcraft.rs. Which loxcraft examples pass?
-# interpreter 155, compiler 115, of 247
+# interpreter 155, compiler 138, of 247
 pass  pass  assignment/associativity.lox
 pass  pass  assignment/global.lox
 pass  pass  assignment/grouping.lox
@@ -13,11 +13,11 @@ pass  pass  block/empty.lox
 pass  pass  block/scope.lox
 pass  pass  bool/equality.lox
 pass  pass  bool/not.lox
-pass  -     call/bool.lox
-pass  -     call/nil.lox
-pass  -     call/num.lox
+pass  pass  call/bool.lox
+pass  pass  call/nil.lox
+pass  pass  call/num.lox
 -     -     call/object.lox
-pass  -     call/string.lox
+pass  pass  call/string.lox
 -     -     class/empty.lox
 -     -     class/inherit_self.lox
 -     -     class/inherited_method.lox
@@ -26,7 +26,7 @@ pass  -     call/string.lox
 -     -     class/local_reference_self.lox
 -     -     class/reference_self.lox
 pass  -     closure/assign_to_closure.lox
-pass  -     closure/assign_to_shadowed_later.lox
+pass  pass  closure/assign_to_shadowed_later.lox
 pass  -     closure/close_over_function_parameter.lox
 pass  -     closure/close_over_later_variable.lox
 -     -     closure/close_over_method_parameter.lox
@@ -81,25 +81,25 @@ pass  pass  for/class_in_body.lox
 pass  -     for/closure_in_body.lox
 pass  pass  for/fun_in_body.lox
 pass  -     for/return_closure.lox
-pass  -     for/return_inside.lox
+pass  pass  for/return_inside.lox
 pass  pass  for/scope.lox
 pass  pass  for/statement_condition.lox
 pass  pass  for/statement_increment.lox
 pass  pass  for/statement_initializer.lox
-pass  -     for/syntax.lox
+pass  pass  for/syntax.lox
 pass  pass  for/var_in_body.lox
 pass  pass  function/body_must_be_block.lox
-pass  -     function/empty_body.lox
-pass  -     function/extra_arguments.lox
+pass  pass  function/empty_body.lox
+pass  pass  function/extra_arguments.lox
 pass  -     function/local_mutual_recursion.lox
 pass  -     function/local_recursion.lox
-pass  -     function/missing_arguments.lox
+pass  pass  function/missing_arguments.lox
 pass  pass  function/missing_comma_in_parameters.lox
-pass  -     function/mutual_recursion.lox
-pass  -     function/nested_call_with_arguments.lox
-pass  -     function/parameters.lox
+pass  pass  function/mutual_recursion.lox
+pass  pass  function/nested_call_with_arguments.lox
+pass  pass  function/parameters.lox
 -     -     function/print.lox
-pass  -     function/recursion.lox
+pass  pass  function/recursion.lox
 pass  pass  function/too_many_arguments.lox
 pass  pass  function/too_many_parameters.lox
 pass  pass  if/class_in_else.lox
@@ -120,7 +120,7 @@ pass  pass  if/var_in_then.lox
 -     -     inheritance/parenthesized_superclass.lox
 -     -     inheritance/set_fields_from_base_class.lox
 -     -     limit/loop_too_large.lox
--     -     limit/stack_overflow.lox
+-     pass  limit/stack_overflow.lox
 -     -     limit/too_many_constants.lox
 -     -     limit/too_many_locals.lox
 -     -     limit/too_many_upvalues.lox
@@ -170,7 +170,7 @@ pass  pass  operator/multiply_nonnum_num.lox
 pass  pass  operator/multiply_num_nonnum.lox
 pass  pass  operator/negate.lox
 pass  pass  operator/negate_nonnum.lox
-pass  -     operator/not.lox
+pass  pass  operator/not.lox
 -     -     operator/not_class.lox
 pass  pass  operator/not_equals.lox
 pass  pass  operator/subtract.lox
@@ -180,13 +180,13 @@ pass  pass  precedence.lox
 pass  pass  print/missing_argument.lox
 -     -     regression/394.lox
 pass  -     regression/40.lox
-pass  -     return/after_else.lox
-pass  -     return/after_if.lox
-pass  -     return/after_while.lox
+pass  pass  return/after_else.lox
+pass  pass  return/after_if.lox
+pass  pass  return/after_while.lox
 pass  pass  return/at_top_level.lox
-pass  -     return/in_function.lox
+pass  pass  return/in_function.lox
 -     -     return/in_method.lox
-pass  -     return/return_nil_if_no_value.lox
+pass  pass  return/return_nil_if_no_value.lox
 pass  pass  string/error_after_multiline.lox
 pass  pass  string/literals.lox
 pass  pass  string/multiline.lox
@@ -221,7 +221,7 @@ pass  pass  unexpected_character.lox
 pass  pass  variable/collide_with_parameter.lox
 pass  pass  variable/duplicate_local.lox
 pass  pass  variable/duplicate_parameter.lox
-pass  -     variable/early_bound.lox
+pass  pass  variable/early_bound.lox
 pass  pass  variable/in_middle_of_block.lox
 pass  pass  variable/in_nested_block.lox
 -     -     variable/local_from_method.lox
@@ -244,6 +244,6 @@ pass  pass  while/class_in_body.lox
 pass  -     while/closure_in_body.lox
 pass  pass  while/fun_in_body.lox
 pass  -     while/return_closure.lox
-pass  -     while/return_inside.lox
+pass  pass  while/return_inside.lox
 pass  pass  while/syntax.lox
 pass  pass  while/var_in_body.lox

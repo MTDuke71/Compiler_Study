@@ -1,0 +1,1 @@
+print clock; var clock = 5; print clock; fun clock() { return "mine"; } print clock();

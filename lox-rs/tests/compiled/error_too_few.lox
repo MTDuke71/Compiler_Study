@@ -1,0 +1,6 @@
+fun f(a, b) { print "no"; }
+fun g() {
+    f(1);
+}
+print "before";
+g();

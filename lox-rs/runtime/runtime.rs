@@ -14,14 +14,15 @@ use core::{ptr, slice};
 #[allow(dead_code)] // some of it is only for the compiler
 mod nanbox;
 use nanbox::{
-    FALSE, NIL, NOT_A_NUMBER_TAG, NUMBERS_OR_STRINGS, STRING_TAG, TRUE, TYPE_ERRORS,
+    ADDRESS_BITS, FALSE, FUNCTION_TAG, NIL, NOT_A_NUMBER_TAG, NUMBERS_OR_STRINGS, STRING_TAG, TRUE,
+    TYPE_ERRORS,
 };
 
 // ── Called by the generated code ──────────────────────────────
 
 #[no_mangle]
 pub extern "C" fn lox_print(value: u64) {
-    if let Some(text) = as_string(value) {
+    if let Some(text) = as_string(value).or_else(|| function_text(value)) {
         write_all(STDOUT, text);
         write_all(STDOUT, b"\n");
         return;
@@ -69,12 +70,32 @@ pub extern "C" fn lox_concat(a: u64, b: u64) -> u64 {
 }
 
 #[no_mangle]
+pub extern "C" fn lox_new_function(description: *const Description) -> u64 {
+    unsafe {
+        let function = allocate(size_of::<*const Description>());
+        function.cast::<*const Description>().write(description);
+        FUNCTION_TAG | function as u64
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lox_not_callable(line: usize) -> ! {
+    fail(format_args!("[line {line}] Can only call functions and classes."))
+}
+
+#[no_mangle]
+pub extern "C" fn lox_wrong_argument_count(line: usize, expected: usize, got: usize) -> ! {
+    fail(format_args!("[line {line}] Expected {expected} arguments but got {got}."))
+}
+
+#[no_mangle]
+pub extern "C" fn lox_stack_overflow() -> ! {
+    fail(format_args!("Stack overflow."))
+}
+
+#[no_mangle]
 pub extern "C" fn lox_type_error(error: usize) -> ! {
-    let mut space = Space::uninit();
-    let mut line = Line::new(&mut space);
-    let _ = writeln!(line, "Runtime error: {}", TYPE_ERRORS[error]);
-    line.write_to(STDERR);
-    exit(70)
+    fail(format_args!("{}", TYPE_ERRORS[error]))
 }
 
 /// The name isn't a Rust string, only an address and a length.
@@ -86,6 +107,54 @@ pub unsafe extern "C" fn lox_undefined_variable(name: *const u8, len: usize) -> 
     exit(70)
 }
 
+fn fail(message: fmt::Arguments) -> ! {
+    let mut space = Space::uninit();
+    let mut line = Line::new(&mut space);
+    let _ = writeln!(line, "Runtime error: {message}");
+    line.write_to(STDERR);
+    exit(70)
+}
+
+// ── Native functions ──────────────────────────────────────────
+
+/// The start of a function's description. What `print` shows comes after it.
+#[repr(C)]
+pub struct Description {
+    code: extern "C" fn() -> u64,
+    parameter_count: usize,
+}
+
+#[repr(C)]
+pub struct NativeDescription {
+    start: Description,
+    text_len: usize,
+    text: [u8; 11],
+}
+
+/// The function object that the global `clock` starts out with. Like every
+/// function object, it holds the address of a description.
+#[no_mangle]
+#[allow(non_upper_case_globals)]
+pub static lox_clock: &NativeDescription = &NativeDescription {
+    start: Description { code: clock, parameter_count: 0 },
+    text_len: 11,
+    text: *b"<native fn>",
+};
+
+/// Seconds since the Unix epoch. It can be called like any Lox function,
+/// because those follow the same calling convention.
+extern "C" fn clock() -> u64 {
+    const REAL_TIME: usize = 0;
+    let mut time = [0u64; 2]; // seconds and nanoseconds
+    unsafe {
+        asm!("ecall", in("a7") SYS_CLOCK_GETTIME, inlateout("a0") REAL_TIME => _,
+             in("a1") time.as_mut_ptr());
+    }
+    (time[0] as f64 + time[1] as f64 / 1e9).to_bits()
+}
+
+// ── Looking inside values ─────────────────────────────────────
+
 fn is_number(value: u64) -> bool {
     value & NOT_A_NUMBER_TAG != NOT_A_NUMBER_TAG
 }
@@ -95,9 +164,21 @@ fn as_string(value: u64) -> Option<&'static [u8]> {
     if value & STRING_TAG != STRING_TAG {
         return None;
     }
-    let string = (value & !STRING_TAG) as *const usize;
-    // 'static is true: a string never changes and is never freed.
-    unsafe { Some(slice::from_raw_parts(string.add(1).cast(), *string)) }
+    Some(unsafe { string_at((value & !STRING_TAG) as *const usize) })
+}
+
+/// What `print` shows for a function, or None for any other value.
+fn function_text(value: u64) -> Option<&'static [u8]> {
+    if value >> ADDRESS_BITS != FUNCTION_TAG >> ADDRESS_BITS {
+        return None;
+    }
+    let function = (value & !FUNCTION_TAG) as *const *const Description;
+    Some(unsafe { string_at((*function).add(1).cast()) })
+}
+
+/// 'static is true: a string never changes and is never freed.
+unsafe fn string_at(address: *const usize) -> &'static [u8] {
+    slice::from_raw_parts(address.add(1).cast(), *address)
 }
 
 // ── Memory ────────────────────────────────────────────────────
@@ -131,6 +212,7 @@ const STDOUT: usize = 1;
 const STDERR: usize = 2;
 const SYS_WRITE: usize = 64;
 const SYS_EXIT: usize = 93;
+const SYS_CLOCK_GETTIME: usize = 113;
 const SYS_MMAP: usize = 222;
 
 /// One line of output, collected so that it takes a single system call.

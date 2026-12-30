@@ -1,5 +1,5 @@
 //! The compiler's intermediate representation: three-address instructions,
-//! grouped into basic blocks.
+//! grouped into basic blocks, grouped into functions.
 
 use std::fmt;
 
@@ -45,6 +45,13 @@ pub enum Variable {
     Global { name: String },
 }
 
+/// A position in `Program::functions`, and the name to show with it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FunctionRef {
+    pub id: usize,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Instr {
     Const { dest: VReg, value: Constant },
@@ -57,6 +64,11 @@ pub enum Instr {
     /// What `var` does to a global. Never fails.
     Define { global: String, value: VReg },
     Print { value: VReg },
+    /// Makes a new function value.
+    Function { dest: VReg, function: FunctionRef },
+    /// Fails if the callee isn't a function, or if it wants a different number
+    /// of arguments. The line is for the message.
+    Call { dest: VReg, callee: VReg, arguments: Vec<VReg>, line: usize },
 }
 
 /// A position in `Program::blocks`.
@@ -64,11 +76,12 @@ pub enum Instr {
 pub struct BlockId(pub usize);
 
 /// How a block ends: which block runs next?
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Terminator {
     Jump(BlockId),
     Branch { condition: VReg, if_true: BlockId, if_false: BlockId },
-    Return,
+    /// The main program has nothing to return. Every other function does.
+    Return(Option<VReg>),
 }
 
 /// Instructions that always run together, from first to last.
@@ -78,12 +91,22 @@ pub struct Block {
     pub terminator: Terminator,
 }
 
+/// Virtual registers, blocks and locals are numbered separately in each function.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Program {
+pub struct Function {
+    pub name: String,
+    /// The first locals are the parameters.
+    pub parameter_count: usize,
     /// Execution starts at the first block.
     pub blocks: Vec<Block>,
     pub vreg_count: usize,
     pub local_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program {
+    /// The first one is the main program.
+    pub functions: Vec<Function>,
 }
 
 // ── Printing ──────────────────────────────────────────────────
@@ -106,6 +129,12 @@ impl fmt::Display for Variable {
             Variable::Local { id, name } => write!(f, "{name}.{id}"),
             Variable::Global { name } => write!(f, "@{name}"),
         }
+    }
+}
+
+impl fmt::Display for FunctionRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}#{}", self.name, self.id)
     }
 }
 
@@ -159,6 +188,11 @@ impl fmt::Display for Instr {
             Instr::Store { to, value } => write!(f, "store {to}, {value}"),
             Instr::Define { global, value } => write!(f, "define @{global}, {value}"),
             Instr::Print { value } => write!(f, "print {value}"),
+            Instr::Function { dest, function } => write!(f, "{dest} = function {function}"),
+            Instr::Call { dest, callee, arguments, line } => {
+                let arguments: Vec<_> = arguments.iter().map(VReg::to_string).collect();
+                write!(f, "{dest} = call {callee}({})  [line {line}]", arguments.join(", "))
+            }
         }
     }
 }
@@ -170,19 +204,27 @@ impl fmt::Display for Terminator {
             Terminator::Branch { condition, if_true, if_false } => {
                 write!(f, "branch {condition}, {if_true}, {if_false}")
             }
-            Terminator::Return => write!(f, "return"),
+            Terminator::Return(None) => write!(f, "return"),
+            Terminator::Return(Some(value)) => write!(f, "return {value}"),
         }
     }
 }
 
 impl fmt::Display for Program {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (id, block) in self.blocks.iter().enumerate() {
-            writeln!(f, "{}:", BlockId(id))?;
-            for instr in &block.instrs {
-                writeln!(f, "  {instr}")?;
+        for (id, function) in self.functions.iter().enumerate() {
+            if id > 0 {
+                let count = function.parameter_count;
+                let parameters = if count == 1 { "parameter" } else { "parameters" };
+                writeln!(f, "\nfunction {}#{id}, {count} {parameters}", function.name)?;
             }
-            writeln!(f, "  {}", block.terminator)?;
+            for (id, block) in function.blocks.iter().enumerate() {
+                writeln!(f, "{}:", BlockId(id))?;
+                for instr in &block.instrs {
+                    writeln!(f, "  {instr}")?;
+                }
+                writeln!(f, "  {}", block.terminator)?;
+            }
         }
         Ok(())
     }

@@ -1,0 +1,21 @@
+// So many values that the frame is over 2047 bytes, the most that one
+// instruction can reach. That goes for the parameters on the stack too.
+fun big(a, b, c, d, e, f, g, h, i, j, n) {
+    var sum = 0;
+    sum = sum + a + b + c + d + e + f + g + h + i + j + a + b;
+    sum = sum + b + c + d + e + f + g + h + i + j + a + b + c;
+    sum = sum + c + d + e + f + g + h + i + j + a + b + c + d;
+    sum = sum + d + e + f + g + h + i + j + a + b + c + d + e;
+    sum = sum + e + f + g + h + i + j + a + b + c + d + e + f;
+    sum = sum + f + g + h + i + j + a + b + c + d + e + f + g;
+    sum = sum + g + h + i + j + a + b + c + d + e + f + g + h;
+    sum = sum + h + i + j + a + b + c + d + e + f + g + h + i;
+    sum = sum + i + j + a + b + c + d + e + f + g + h + i + j;
+    sum = sum + j + a + b + c + d + e + f + g + h + i + j + a;
+    sum = sum + a + b + c + d + e + f + g + h + i + j + a + b;
+    sum = sum + b + c + d + e + f + g + h + i + j + a + b + c;
+    if (n > 0) sum = sum + big(j, i, h, g, f, e, d, c, b, a, n - 1);
+    print a; print h; print i; print j; print n;
+    return sum;
+}
+print big(1, 20, 300, 4000, 50000, 600000, 7000000, 80000000, 900000000, 0.5, 3);

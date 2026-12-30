@@ -1,0 +1,37 @@
+fun f() { return "called f"; }
+fun g(x) { return x; }
+print f;
+print g;
+print clock;
+var h = f;
+print h;
+print h();
+print g(f)();
+print g(g)(g)("deep");
+fun apply(function, value) { return function(value); }
+print apply(g, 5);
+
+print f == f;
+print f == h;
+print f == g;
+print f == nil;
+print f == "<fn f>";
+print clock == clock;
+print !f;
+if (f) print "truthy";
+
+// Every time `fun` runs, it makes a new function.
+fun make() { fun made() { return "made"; } return made; }
+print make();
+print make()();
+print make() == make();
+var one = make();
+print one == one;
+
+// Local functions work if they don't use the variables around them.
+{
+    fun local(x) { return x * 2; }
+    print local(21);
+    { fun local(x) { return x * 3; } print local(21); }
+    print local;
+}

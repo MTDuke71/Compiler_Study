@@ -3,7 +3,7 @@
 ## Links
 - Up: [[README]]
 - Related: [[lox-rs/SCORECARD]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[00-index/holiday-schedule-2026-12]] [[lox-riscv-compiler-plan]]
-- Down: [[07-codegen/expressions-to-riscv]] [[07-codegen/variables-and-control-flow]] [[07-codegen/strings-and-the-heap]]
+- Down: [[07-codegen/expressions-to-riscv]] [[07-codegen/variables-and-control-flow]] [[07-codegen/strings-and-the-heap]] [[07-codegen/functions-and-stack-frames]]
 
 Compiles a subset of Lox to 64-bit RISC-V. The interpreter is the reference: a compiled program must
 produce the same output, the same errors and the same exit code.
@@ -74,7 +74,8 @@ runtime agree on what a value looks like.
 | 1 | Numbers, booleans, `nil`, arithmetic, comparison, `==`, `!`, `print` | Done |
 | 2 | Variables, blocks, `if`, `while`, `for`, `and`, `or` | Done |
 | 3 | Strings | Done |
-| 4 | Functions that don't capture variables, `return`, recursion | Next |
+| 4 | Functions that don't capture variables, `return`, recursion, `clock()` | Done |
+| 5 | No new features: keep values in registers instead of on the stack | Next |
 | Not planned yet | Closures, classes | |
 
 Anything outside the subset is rejected with a message before the program runs.
@@ -86,6 +87,9 @@ Anything outside the subset is rejected with a message before the program runs.
 | Numbers | Doubles | Lox has only one kind of number |
 | Telling types apart at runtime | NaN boxing | A Lox variable can change type, and errors must match the interpreter |
 | IR | Three-address instructions in basic blocks | The form that data flow analysis, SSA and register allocation work on |
+| Calls | The standard RISC-V convention | Native functions such as `clock()` can be ordinary Rust functions |
+| Function values | A new heap object each time `fun` runs | In Lox, two functions made by the same `fun` aren't equal. Closures will need the object too |
+| Too much recursion | A check in every function, with the limit in `s2` | One instruction per call instead of a crash. The interpreter does crash |
 | Where values live | One stack slot per virtual register | Simple and correct first. Register allocation comes later |
 | Variables | Places in memory, with `load` and `store` | Keeps the rule that each virtual register is written once. SSA can be added later |
 | Undefined globals | Checked on every load and store | The error has to come at the right moment, as in the interpreter |

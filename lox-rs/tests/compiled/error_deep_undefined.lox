@@ -1,0 +1,2 @@
+fun f(n) { if (n == 0) return missing; return f(n - 1) + 1; }
+print f(5);

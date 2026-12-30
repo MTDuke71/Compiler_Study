@@ -1,0 +1,4 @@
+// The arguments run first, so their mistake is the one that is reported.
+fun f() {}
+fun say(x) { print x; }
+nil(say("runs"), -"wrong", say("doesn't run"));

@@ -5,95 +5,129 @@
 //! operands, works on them in real registers, and stores its result. That is
 //! slow but simple; register allocation will improve it.
 //!
-//! `s1` holds the not-a-number tag for the whole program.
+//! Lox functions follow the standard RISC-V calling convention, so they can be
+//! mixed with functions of the runtime. A stack frame, from `sp` upward:
+//!
+//! ```text
+//! arguments for calls that need more than eight
+//! virtual registers
+//! locals, starting with the parameters
+//! saved registers
+//! ```
+//!
+//! Two registers keep the same value for the whole program. Every function has
+//! to leave them alone, and that includes the runtime's:
+//! - `s1` holds the not-a-number tag
+//! - `s2` holds the lowest address the stack may reach
 
 use std::collections::BTreeSet;
 use std::fmt::Display;
 
 use crate::ir::{
-    BinaryOp, BlockId, Constant, Instr, Program, Terminator, UnaryOp, VReg, Variable,
+    BinaryOp, BlockId, Constant, Function, FunctionRef, Instr, Program, Terminator, UnaryOp, VReg,
+    Variable,
 };
 use crate::nanbox::{
-    FALSE, NIL, NOT_A_NUMBER_TAG, ONE_NUMBER, STRING_TAG, TRUE, TWO_NUMBERS, UNDEFINED,
+    ADDRESS_BITS, FALSE, FUNCTION_TAG, NIL, NOT_A_NUMBER_TAG, ONE_NUMBER, STRING_TAG, TRUE,
+    TWO_NUMBERS, UNDEFINED,
 };
 
+/// Linux normally gives a program 8 MB of stack. The rest is for the runtime.
+const STACK_SIZE: usize = 7 << 20;
+
+/// Arguments after these go on the stack.
+const ARGUMENT_REGISTERS: usize = 8;
+
 pub fn generate(program: &Program) -> String {
-    let first_local = program.vreg_count * 8;
-    let slots = first_local + program.local_count * 8;
     let mut codegen = Codegen {
         out: String::new(),
-        first_local,
-        saved_ra: slots,
-        saved_s1: slots + 8,
-        // The calling convention wants sp to be a multiple of 16.
-        frame_size: (slots + 16).next_multiple_of(16),
+        frame: Frame::default(),
+        slow_paths: Vec::new(),
         type_errors: BTreeSet::new(),
         globals: BTreeSet::new(),
         strings: Vec::new(),
-        additions: Vec::new(),
     };
     codegen.program(program);
     codegen.out
 }
 
+/// Where things are in the stack frame of one function, measured from `sp`.
+#[derive(Default)]
+struct Frame {
+    first_vreg: usize,
+    first_local: usize,
+    first_saved: usize,
+    size: usize,
+    /// Only the main program changes s1 and s2, so only it has to put back
+    /// what they held before.
+    saved_registers: &'static [&'static str],
+    /// Added to every label, because each function has a block 0.
+    suffix: String,
+}
+
+impl Frame {
+    fn new(id: usize, function: &Function) -> Self {
+        let most_arguments = function
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instrs)
+            .map(|instr| match instr {
+                Instr::Call { arguments, .. } => arguments.len(),
+                _ => 0,
+            })
+            .max()
+            .unwrap_or(0);
+
+        let first_vreg = most_arguments.saturating_sub(ARGUMENT_REGISTERS) * 8;
+        let first_local = first_vreg + function.vreg_count * 8;
+        let first_saved = first_local + function.local_count * 8;
+        let saved_registers: &[&str] = if id == 0 { &["ra", "s1", "s2"] } else { &["ra"] };
+        Frame {
+            first_vreg,
+            first_local,
+            first_saved,
+            // The calling convention wants sp to be a multiple of 16.
+            size: (first_saved + saved_registers.len() * 8).next_multiple_of(16),
+            saved_registers,
+            suffix: if id == 0 { String::new() } else { format!("_{id}_{}", function.name) },
+        }
+    }
+}
+
+/// Code for a rare case, written after the function so that the normal path
+/// doesn't have to jump around it.
+enum SlowPath {
+    /// A `+` whose operands aren't numbers. `VReg` is where the result goes.
+    NotNumbers(VReg),
+    NotCallable { call: VReg, line: usize },
+    WrongCount { call: VReg, line: usize, count: usize },
+}
+
 struct Codegen {
     out: String,
-    first_local: usize,
-    saved_ra: usize,
-    saved_s1: usize,
-    frame_size: usize,
+    /// The function being generated.
+    frame: Frame,
+    slow_paths: Vec<SlowPath>,
     /// The errors this program can raise. Each needs a place to jump to.
     type_errors: BTreeSet<usize>,
     /// The globals this program mentions. Each needs a place in memory.
     globals: BTreeSet<String>,
     /// The string literals, each only once. They are part of the program file.
     strings: Vec<String>,
-    /// Where the result of each `+` goes. Each needs code for operands that
-    /// aren't numbers.
-    additions: Vec<VReg>,
 }
 
 impl Codegen {
     fn program(&mut self, program: &Program) {
-        self.line("    .text");
-        self.line("    .globl lox_main");
-        self.line("lox_main:");
-        self.adjust_sp(-(self.frame_size as i64));
-        self.stack_access("sd", "ra", self.saved_ra);
-        self.stack_access("sd", "s1", self.saved_s1);
-        self.op(format!("li s1, {NOT_A_NUMBER_TAG:#x}"));
-
-        for (id, block) in program.blocks.iter().enumerate() {
-            self.line(format!(".Lb{id}:"));
-            for instr in &block.instrs {
-                self.op(format!("# {instr}"));
-                self.instr(instr);
-            }
-            self.op(format!("# {}", block.terminator));
-            match block.terminator {
-                Terminator::Jump(target) => self.jump(target, id),
-                Terminator::Branch { condition, if_true, if_false } => {
-                    self.load("t0", condition);
-                    self.is_falsey();
-                    self.op(format!("bnez t0, .L{if_false}"));
-                    self.jump(if_true, id);
-                }
-                Terminator::Return => {
-                    self.stack_access("ld", "s1", self.saved_s1);
-                    self.stack_access("ld", "ra", self.saved_ra);
-                    self.adjust_sp(self.frame_size as i64);
-                    self.op("ret");
-                }
-            }
+        self.op(".text");
+        self.op(".globl lox_main");
+        for (id, function) in program.functions.iter().enumerate() {
+            self.function(id, function);
         }
 
-        for dest in std::mem::take(&mut self.additions) {
-            self.line(format!(".Lnot_numbers_{dest}:"));
-            self.op("mv a0, t0");
-            self.op("mv a1, t1");
-            self.op("call lox_concat");
-            self.op("mv t0, a0");
-            self.op(format!("j .Ladded_{dest}"));
+        if program.functions.len() > 1 {
+            self.line(".Lstack_overflow:");
+            self.op("mv sp, s2"); // the frame may have been far too big
+            self.op("call lox_stack_overflow");
         }
         for error in std::mem::take(&mut self.type_errors) {
             self.line(format!(".Ltype_error_{error}:"));
@@ -106,14 +140,184 @@ impl Codegen {
         for (id, text) in std::mem::take(&mut self.strings).iter().enumerate() {
             self.string(id, text);
         }
+        for (id, function) in program.functions.iter().enumerate().skip(1) {
+            self.description(id, function);
+        }
+    }
+
+    // ── Functions ─────────────────────────────────────────────
+
+    fn function(&mut self, id: usize, function: &Function) {
+        self.frame = Frame::new(id, function);
+        if id == 0 {
+            self.line("lox_main:");
+        } else {
+            self.line(format!("lox_function{}:", self.frame.suffix));
+        }
+        self.set_up_frame(id, function);
+
+        for (id, block) in function.blocks.iter().enumerate() {
+            self.label("b", id);
+            for instr in &block.instrs {
+                self.op(format!("# {instr}"));
+                self.instr(instr);
+            }
+            self.op(format!("# {}", block.terminator));
+            match block.terminator {
+                Terminator::Jump(target) => self.jump(target, id),
+                Terminator::Branch { condition, if_true, if_false } => {
+                    self.load("t0", condition);
+                    self.is_falsey();
+                    let if_false = self.label_name("", if_false);
+                    self.op(format!("bnez t0, {if_false}"));
+                    self.jump(if_true, id);
+                }
+                Terminator::Return(value) => {
+                    if let Some(value) = value {
+                        self.load("a0", value);
+                    }
+                    self.tear_down_frame();
+                }
+            }
+        }
+
+        for slow_path in std::mem::take(&mut self.slow_paths) {
+            self.slow_path(slow_path);
+        }
+    }
+
+    fn set_up_frame(&mut self, id: usize, function: &Function) {
+        self.adjust_sp(-(self.frame.size as i64));
+        if id > 0 {
+            // Before anything is stored in the new frame.
+            self.op("bltu sp, s2, .Lstack_overflow");
+        }
+        self.access_saved_registers("sd");
+        if id == 0 {
+            self.op(format!("li s1, {NOT_A_NUMBER_TAG:#x}"));
+            self.op(format!("li s2, -{STACK_SIZE}"));
+            self.op("add s2, sp, s2");
+        }
+
+        // The parameters are ordinary locals, so they need to be in memory.
+        for parameter in 0..function.parameter_count {
+            let slot = self.frame.first_local + parameter * 8;
+            if parameter < ARGUMENT_REGISTERS {
+                self.stack_access("sd", &format!("a{parameter}"), slot);
+            } else {
+                // At the start of the caller's frame, which is where ours ends.
+                let on_stack = (parameter - ARGUMENT_REGISTERS) * 8;
+                self.stack_access("ld", "t0", self.frame.size + on_stack);
+                self.stack_access("sd", "t0", slot);
+            }
+        }
+    }
+
+    fn tear_down_frame(&mut self) {
+        self.access_saved_registers("ld");
+        self.adjust_sp(self.frame.size as i64);
+        self.op("ret");
+    }
+
+    fn access_saved_registers(&mut self, instruction: &str) {
+        for (i, register) in self.frame.saved_registers.iter().enumerate() {
+            self.stack_access(instruction, register, self.frame.first_saved + i * 8);
+        }
+    }
+
+    fn call(&mut self, dest: VReg, callee: VReg, arguments: &[VReg], line: usize) {
+        self.load("t0", callee);
+        self.op(format!("srli t1, t0, {ADDRESS_BITS}"));
+        self.op(format!("li t2, {:#x}", FUNCTION_TAG >> ADDRESS_BITS));
+        let not_callable = self.label_name("not_callable_", dest);
+        self.op(format!("bne t1, t2, {not_callable}"));
+        self.slow_paths.push(SlowPath::NotCallable { call: dest, line });
+
+        // Remove the tag, and follow the address to the function's description.
+        self.op(format!("slli t0, t0, {}", 64 - ADDRESS_BITS));
+        self.op(format!("srli t0, t0, {}", 64 - ADDRESS_BITS));
+        self.op("ld t0, 0(t0)");
+
+        let count = arguments.len();
+        self.op("ld t1, 8(t0)");
+        self.op(format!("li t2, {count}"));
+        let wrong_count = self.label_name("wrong_count_", dest);
+        self.op(format!("bne t1, t2, {wrong_count}"));
+        self.slow_paths.push(SlowPath::WrongCount { call: dest, line, count });
+
+        for (i, &argument) in arguments.iter().enumerate() {
+            if i < ARGUMENT_REGISTERS {
+                self.load(&format!("a{i}"), argument);
+            } else {
+                self.load("t1", argument);
+                self.stack_access("sd", "t1", (i - ARGUMENT_REGISTERS) * 8);
+            }
+        }
+        self.op("ld t0, 0(t0)");
+        self.op("jalr t0");
+        self.store("a0", dest);
+    }
+
+    fn slow_path(&mut self, slow_path: SlowPath) {
+        match slow_path {
+            SlowPath::NotNumbers(dest) => {
+                self.label("not_numbers_", dest);
+                self.op("mv a0, t0");
+                self.op("mv a1, t1");
+                self.op("call lox_concat");
+                self.op("mv t0, a0");
+                let added = self.label_name("added_", dest);
+                self.op(format!("j {added}"));
+            }
+            SlowPath::NotCallable { call, line } => {
+                self.label("not_callable_", call);
+                self.op(format!("li a0, {line}"));
+                self.op("call lox_not_callable");
+            }
+            SlowPath::WrongCount { call, line, count } => {
+                self.label("wrong_count_", call);
+                self.op(format!("li a0, {line}"));
+                self.op("mv a1, t1");
+                self.op(format!("li a2, {count}"));
+                self.op("call lox_wrong_argument_count");
+            }
+        }
+    }
+
+    /// What the runtime and callers need to know about a function, laid out as
+    /// `nanbox.rs` describes.
+    fn description(&mut self, id: usize, function: &Function) {
+        let text = format!("<fn {}>", function.name);
+        self.op(".section .rodata");
+        self.op(".balign 8");
+        self.line(format!(".Ldescription_{id}:"));
+        self.op(format!(".quad lox_function_{id}_{}", function.name));
+        self.op(format!(".quad {}", function.parameter_count));
+        self.string_object(&text);
+        self.op(".text");
+    }
+
+    // ── Labels ────────────────────────────────────────────────
+
+    /// A label inside the current function.
+    fn label_name(&self, kind: &str, number: impl Display) -> String {
+        format!(".L{kind}{number}{}", self.frame.suffix)
+    }
+
+    fn label(&mut self, kind: &str, number: impl Display) {
+        let name = self.label_name(kind, number);
+        self.line(format!("{name}:"));
     }
 
     /// Jumping to the block that comes next anyway takes no instruction.
     fn jump(&mut self, target: BlockId, current: usize) {
         if target.0 != current + 1 {
-            self.op(format!("j .L{target}"));
+            let target = self.label_name("", target);
+            self.op(format!("j {target}"));
         }
     }
+
+    // ── Data ──────────────────────────────────────────────────
 
     /// The code to stop with "Undefined variable", and the variable itself.
     /// The prefixes keep a global called `ra` or `main` from meaning something
@@ -127,7 +331,12 @@ impl Codegen {
         self.line(format!(".Lname_{name}: .ascii \"{name}\""));
         self.op(".data");
         self.op(".balign 8");
-        self.line(format!("lox_global_{name}: .quad {UNDEFINED:#x}"));
+        if name == "clock" {
+            // The only global that exists before the program starts.
+            self.line(format!("lox_global_clock: .quad lox_clock + {FUNCTION_TAG:#x}"));
+        } else {
+            self.line(format!("lox_global_{name}: .quad {UNDEFINED:#x}"));
+        }
         self.op(".text");
     }
 
@@ -136,10 +345,16 @@ impl Codegen {
         self.op(".section .rodata");
         self.op(".balign 8");
         self.line(format!(".Lstring_{id}:"));
-        self.op(format!(".quad {}", text.len()));
-        self.op(format!(".ascii \"{}\"", escape(text)));
+        self.string_object(text);
         self.op(".text");
     }
+
+    fn string_object(&mut self, text: &str) {
+        self.op(format!(".quad {}", text.len()));
+        self.op(format!(".ascii \"{}\"", escape(text)));
+    }
+
+    // ── Instructions ──────────────────────────────────────────
 
     fn instr(&mut self, instr: &Instr) {
         match instr {
@@ -182,12 +397,12 @@ impl Codegen {
                     // Numbers are added here. Anything else is left to the
                     // runtime, which returns to `added` or stops the program.
                     BinaryOp::Add => {
-                        let not_numbers = format!(".Lnot_numbers_{dest}");
+                        let not_numbers = self.label_name("not_numbers_", dest);
                         self.load_numbers(*left, *right, &not_numbers);
                         self.op("fadd.d ft0, ft0, ft1");
                         self.op("fmv.x.d t0, ft0");
-                        self.line(format!(".Ladded_{dest}:"));
-                        self.additions.push(*dest);
+                        self.label("added_", dest);
+                        self.slow_paths.push(SlowPath::NotNumbers(*dest));
                     }
                     BinaryOp::Subtract => self.arithmetic("fsub.d", *left, *right),
                     BinaryOp::Multiply => self.arithmetic("fmul.d", *left, *right),
@@ -215,7 +430,7 @@ impl Codegen {
             Instr::Load { dest, from } => {
                 match from {
                     Variable::Local { id, .. } => {
-                        self.stack_access("ld", "t0", self.first_local + id * 8);
+                        self.stack_access("ld", "t0", self.frame.first_local + id * 8);
                     }
                     Variable::Global { name } => {
                         self.global_address(name);
@@ -230,7 +445,7 @@ impl Codegen {
                 self.load("t0", *value);
                 match to {
                     Variable::Local { id, .. } => {
-                        self.stack_access("sd", "t0", self.first_local + id * 8);
+                        self.stack_access("sd", "t0", self.frame.first_local + id * 8);
                     }
                     Variable::Global { name } => {
                         self.global_address(name);
@@ -250,6 +465,16 @@ impl Codegen {
             Instr::Print { value } => {
                 self.load("a0", *value);
                 self.op("call lox_print");
+            }
+
+            Instr::Function { dest, function: FunctionRef { id, .. } } => {
+                self.op(format!("la a0, .Ldescription_{id}"));
+                self.op("call lox_new_function");
+                self.store("a0", *dest);
+            }
+
+            Instr::Call { dest, callee, arguments, line } => {
+                self.call(*dest, *callee, arguments, *line);
             }
         }
     }
@@ -327,11 +552,11 @@ impl Codegen {
     // ── The stack ─────────────────────────────────────────────
 
     fn load(&mut self, register: &str, from: VReg) {
-        self.stack_access("ld", register, from.0 * 8);
+        self.stack_access("ld", register, self.frame.first_vreg + from.0 * 8);
     }
 
     fn store(&mut self, register: &str, to: VReg) {
-        self.stack_access("sd", register, to.0 * 8);
+        self.stack_access("sd", register, self.frame.first_vreg + to.0 * 8);
     }
 
     /// An instruction only has room for offsets up to 2047.
@@ -381,23 +606,39 @@ mod tests {
     use super::*;
     use crate::ir::Block;
 
+    fn main_program(instrs: Vec<Instr>, vreg_count: usize, local_count: usize) -> Program {
+        let blocks = vec![Block { instrs, terminator: Terminator::Return(None) }];
+        let name = "main".to_string();
+        Program {
+            functions: vec![Function { name, parameter_count: 0, blocks, vreg_count, local_count }],
+        }
+    }
+
     #[test]
     fn the_frame_has_room_for_everything_and_stays_aligned() {
-        // Running the program doesn't show this: QEMU accepts any sp, and
-        // nothing important lies just outside lox_main's frame yet.
+        // Running the program doesn't show this: QEMU accepts any sp.
         let frame_sizes = [1, 2, 3, 4].map(|vreg_count| {
-            let block = Block { instrs: vec![], terminator: Terminator::Return };
-            let assembly = generate(&Program {
-                blocks: vec![block],
-                vreg_count,
-                local_count: 1,
-            });
-            let (_, rest) = assembly.split_once("addi sp, sp, -").unwrap();
-            rest.lines().next().unwrap().parse::<usize>().unwrap()
+            let program = main_program(vec![], vreg_count, 1);
+            [0, 1].map(|id| Frame::new(id, &program.functions[0]).size)
         });
-        // 8 bytes each, 8 for the local, and 16 for ra and s1, rounded up to a
-        // multiple of 16.
-        assert_eq!(frame_sizes, [32, 48, 48, 64]);
+        // 8 bytes each, 8 for the local, 24 for the main program's saved
+        // registers or 8 for another function's, rounded up to a multiple of 16.
+        assert_eq!(frame_sizes, [[48, 32], [48, 32], [64, 48], [64, 48]]);
+    }
+
+    #[test]
+    fn the_frame_has_room_for_arguments_on_the_stack() {
+        let call = |count| Instr::Call {
+            dest: VReg(0),
+            callee: VReg(0),
+            arguments: vec![VReg(0); count],
+            line: 1,
+        };
+        let first_vregs = [0, 8, 9, 20].map(|count| {
+            let program = main_program(vec![call(count), call(1)], 1, 0);
+            Frame::new(0, &program.functions[0]).first_vreg
+        });
+        assert_eq!(first_vregs, [0, 0, 8, 96]);
     }
 
     #[test]
@@ -406,14 +647,8 @@ mod tests {
             dest: VReg(id),
             value: Constant::String(text.to_string()),
         };
-        let assembly = generate(&Program {
-            blocks: vec![Block {
-                instrs: vec![literal(0, "a"), literal(1, "b"), literal(2, "a")],
-                terminator: Terminator::Return,
-            }],
-            vreg_count: 3,
-            local_count: 0,
-        });
+        let program = main_program(vec![literal(0, "a"), literal(1, "b"), literal(2, "a")], 3, 0);
+        let assembly = generate(&program);
         assert_eq!(assembly.matches(".ascii \"a\"").count(), 1);
         assert_eq!(assembly.matches("la t0, .Lstring_0").count(), 2);
     }

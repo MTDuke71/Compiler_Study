@@ -1,0 +1,30 @@
+fun after_return() { return "ok"; print "never"; }
+print after_return();
+fun from_loop() { for (var i = 0;; i = i + 1) { if (i * i > 50) return i; } }
+print from_loop();
+fun from_while() { while (true) return "ok"; print "never"; }
+print from_while();
+fun both(x) { if (x) return "yes"; else return "no"; }
+print both(1); print both(nil);
+fun one(x) { if (x) { return "early"; } print "went on"; }
+print one(true); print one(false);
+fun nested(a, b) {
+    { { if (a) { if (b) return 1; return 2; } } if (b) return 3; }
+    return 4;
+}
+print nested(true, true); print nested(true, false);
+print nested(false, true); print nested(false, false);
+fun logic(x) { return x and "both" or "neither"; }
+print logic(1); print logic(nil);
+fun twice() { return 1; return 2; }
+print twice();
+fun dead_loop() { return "out"; while (true) { return "in"; } }
+print dead_loop();
+
+// Only one side returns, so there is a removed block in the middle.
+fun one_side(x) {
+    if (x) return "returned"; else print "went on";
+    for (var i = 0; i < 3; i = i + 1) { if (i == 1) return i; else print i; }
+    return "end";
+}
+print one_side(true); print one_side(false);

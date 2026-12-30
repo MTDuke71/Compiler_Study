@@ -1,0 +1,16 @@
+print clock() > 1700000000;     // after 2023
+print clock() < 10000000000;    // before 2286
+var start = clock();
+for (var i = 0; i < 1000; i = i + 1) {}
+print clock() >= start;
+print clock() - start < 60;
+var other = clock;
+print other() >= start;
+// It counts fractions of a second too.
+var before = clock();
+var after = clock();
+while (after == before) after = clock();
+print after - before < 0.5;
+
+clock = "changed";
+print clock;

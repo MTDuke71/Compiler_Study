@@ -60,10 +60,10 @@ The tree isn't a failed IR. It is the right form for questions about the *source
   nesting is gone.
 - **Where is the mistake?** The tree's tokens have line numbers.
 
-Lowering throws those away. The IR in `lox-rs` has no line numbers at all, and so far that does no harm,
-because the errors it can raise don't mention a line. The interpreter's error for a bad call does
-(`[line 2] Can only call functions and classes.`). Compiled functions will have to match it, so by the
-functions step the IR must carry some line numbers after all.
+Lowering throws those away. At first the IR in `lox-rs` had no line numbers at all, and that did no harm,
+because the errors it could raise don't mention a line. The interpreter's error for a bad call does
+(`[line 2] Can only call functions and classes.`). Compiled functions have to match it, so since
+[[07-codegen/functions-and-stack-frames]] each `call` in the IR carries its line number.
 
 ---
 

@@ -1,0 +1,29 @@
+fun fib(n) {
+    if (n < 2) return n;
+    return fib(n - 1) + fib(n - 2);
+}
+print fib(20);
+
+fun factorial(n) { if (n <= 1) return 1; return n * factorial(n - 1); }
+print factorial(10);
+
+fun is_even(n) { if (n == 0) return true; return is_odd(n - 1); }
+fun is_odd(n) { if (n == 0) return false; return is_even(n - 1); }
+print is_even(20);
+print is_odd(20);
+
+// Each call needs its own `before`, both before and after the inner call.
+fun countdown(n) {
+    var before = "level " + "x";
+    if (n > 0) { var inner = countdown(n - 1); before = before + inner; }
+    print n;
+    return before + "|";
+}
+print countdown(5);
+
+fun ackermann(m, n) {
+    if (m == 0) return n + 1;
+    if (n == 0) return ackermann(m - 1, 1);
+    return ackermann(m - 1, ackermann(m, n - 1));
+}
+print ackermann(2, 3);

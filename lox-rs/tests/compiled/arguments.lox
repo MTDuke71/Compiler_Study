@@ -1,0 +1,31 @@
+fun say(x) { print x; return x; }
+fun three(a, b, c) { print a; print b; print c; }
+
+// The function, then the arguments from left to right.
+three(say(1), say(2), say(3));
+
+// Up to eight arguments travel in registers. The rest go on the stack.
+fun eight(a, b, c, d, e, f, g, h) { return a + b + c + d + e + f + g + h; }
+print eight("a", "b", "c", "d", "e", "f", "g", "h");
+fun nine(a, b, c, d, e, f, g, h, i) { return a + b + c + d + e + f + g + h + i; }
+print nine("a", "b", "c", "d", "e", "f", "g", "h", "i");
+fun twelve(a, b, c, d, e, f, g, h, i, j, k, l) {
+    i = i + "*";
+    return a + b + c + d + e + f + g + h + i + j + k + l;
+}
+print twelve("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l");
+print twelve("a", "b", "c", "d", "e", "f", "g",
+    nine("1", "2", "3", "4", "5", "6", "7", "8", "9"), "i", "j", "k",
+    twelve("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"));
+
+// Stack arguments of a function that is itself in the middle of calling.
+fun pass_on(a, b, c, d, e, f, g, h, i, j) {
+    var before = i + j;
+    var middle = twelve(j, i, h, g, f, e, d, c, b, a, "x", "y");
+    return before + middle + i + j;
+}
+print pass_on("a", "b", "c", "d", "e", "f", "g", "h", "i", "j");
+
+// A value that is needed after the call must survive passing the arguments.
+fun keep() { return "first " + nine("a", "b", "c", "d", "e", "f", "g", "h", "i"); }
+print keep();
