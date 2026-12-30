@@ -41,7 +41,7 @@ functions before compiled functions can be checked.
 | Sat | Dec 26 | Code the IR data structures and turn expressions into IR. C&T Ch 7 (code shape) |
 | Sun | Dec 27 | Simple translation of IR to RISC-V for arithmetic, plus a tiny runtime with `print`, linked in with gcc. C&T Ch 11 skim |
 | Mon | Dec 28 | ✅ **Done** (with the work of Dec 23–27, see [[lox-rs/COMPILER]]). **MILESTONE: `print 1 + 2;` runs end to end on QEMU.** Build the test harness: run each `.lox` file through the interpreter and the compiled binary, then diff the output |
-| Tue | Dec 29 | Variables, `if` and `while` through IR and code generation, with each feature added to the harness |
+| Tue | Dec 29 | ✅ **Done.** Variables, `if` and `while` through IR and code generation, with each feature added to the harness |
 | Wed | Dec 30 | Functions: stack frames, setup and teardown code for each call, the standard RISC-V calling rules |
 | Thu | Dec 31 | Light: grow the Lox test suite and run all of it through the harness |
 | Fri | Jan 1 | Off, or an hour of reading if you feel like it |

@@ -1,0 +1,5 @@
+// Names that mean something to the assembler.
+var ra = 1; var sp = 2; var add = 3; var t0 = 4; var zero = 5;
+var lox_main = 6; var _ = 7; var data = 8; var a0 = 9;
+print ra + sp + add + t0 + zero + lox_main + _ + data + a0;
+{ var ra = 10; var s1 = 20; print ra + s1; }

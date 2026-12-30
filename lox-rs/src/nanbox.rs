@@ -8,6 +8,10 @@
 /// If all of these bits are set, the value is not a number.
 pub const NOT_A_NUMBER_TAG: u64 = 0x7ffc_0000_0000_0000;
 
+/// What a global variable holds until its `var` has run. The tag on its own,
+/// so that the check needs no extra register. No Lox program ever sees it.
+pub const UNDEFINED: u64 = NOT_A_NUMBER_TAG;
+
 // The generated code relies on these being the tag plus 1, 2 and 3.
 pub const NIL: u64 = NOT_A_NUMBER_TAG + 1;
 pub const FALSE: u64 = NOT_A_NUMBER_TAG + 2;

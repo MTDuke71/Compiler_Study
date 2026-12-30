@@ -1,0 +1,5 @@
+// Defined later in the file is not defined yet.
+if (false) print later;
+print 1;
+later = 2;
+var later = 3;

@@ -9,6 +9,7 @@ use core::arch::{asm, global_asm};
 use core::fmt::{self, Write};
 
 #[path = "../src/nanbox.rs"]
+#[allow(dead_code)] // some of it is only for the compiler
 mod nanbox;
 use nanbox::{FALSE, NIL, NOT_A_NUMBER_TAG, TRUE, TYPE_ERRORS};
 
@@ -46,6 +47,15 @@ pub extern "C" fn lox_type_error(error: usize) -> ! {
     exit(70)
 }
 
+/// The name isn't a Rust string, only an address and a length.
+#[no_mangle]
+pub unsafe extern "C" fn lox_undefined_variable(name: *const u8, len: usize) -> ! {
+    write_all(STDERR, b"Runtime error: Undefined variable '");
+    write_all(STDERR, core::slice::from_raw_parts(name, len));
+    write_all(STDERR, b"'.\n");
+    exit(70)
+}
+
 fn is_number(value: u64) -> bool {
     value & NOT_A_NUMBER_TAG != NOT_A_NUMBER_TAG
 }
@@ -69,18 +79,7 @@ impl Line {
     }
 
     fn write_to(&self, file: usize) {
-        let mut rest = &self.bytes[..self.len];
-        while !rest.is_empty() {
-            let written: isize;
-            unsafe {
-                asm!("ecall", in("a7") SYS_WRITE, inlateout("a0") file as isize => written,
-                     in("a1") rest.as_ptr(), in("a2") rest.len());
-            }
-            if written <= 0 {
-                exit(74);
-            }
-            rest = &rest[written as usize..];
-        }
+        write_all(file, &self.bytes[..self.len]);
     }
 }
 
@@ -96,6 +95,20 @@ impl Write for Line {
     }
 }
 
+fn write_all(file: usize, mut rest: &[u8]) {
+    while !rest.is_empty() {
+        let written: isize;
+        unsafe {
+            asm!("ecall", in("a7") SYS_WRITE, inlateout("a0") file as isize => written,
+                 in("a1") rest.as_ptr(), in("a2") rest.len());
+        }
+        if written <= 0 {
+            exit(74);
+        }
+        rest = &rest[written as usize..];
+    }
+}
+
 fn exit(code: usize) -> ! {
     unsafe { asm!("ecall", in("a7") SYS_EXIT, in("a0") code, options(noreturn)) }
 }
@@ -106,9 +119,17 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 }
 
 // Linux starts the program at _start.
+//
+// The linker shortens the code that finds a global variable, by measuring from
+// the address in gp. That only works if gp is set before anything else runs.
+// This `la` itself must not be shortened: it would become `mv gp, gp`.
 global_asm!(
     "    .globl _start",
     "_start:",
+    "    .option push",
+    "    .option norelax",
+    "    la   gp, __global_pointer$",
+    "    .option pop",
     "    call lox_main",
     "    li   a0, 0",
     "    li   a7, 93", // SYS_EXIT

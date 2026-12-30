@@ -35,17 +35,38 @@ pub enum BinaryOp {
     NotEqual,
 }
 
+/// A variable is a place in memory. Unlike a virtual register, it can be
+/// written any number of times.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Variable {
+    /// The number tells variables with the same name apart.
+    Local { id: usize, name: String },
+    Global { name: String },
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Instr {
     Const { dest: VReg, value: Constant },
     Unary { dest: VReg, op: UnaryOp, operand: VReg },
     Binary { dest: VReg, op: BinaryOp, left: VReg, right: VReg },
+    /// Fails if the variable is a global that isn't defined yet.
+    Load { dest: VReg, from: Variable },
+    /// Fails in the same case.
+    Store { to: Variable, value: VReg },
+    /// What `var` does to a global. Never fails.
+    Define { global: String, value: VReg },
     Print { value: VReg },
 }
 
-/// How a block ends. Jumps and branches will join this when `if` and `while` do.
+/// A position in `Program::blocks`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BlockId(pub usize);
+
+/// How a block ends: which block runs next?
 #[derive(Debug, Clone, PartialEq)]
 pub enum Terminator {
+    Jump(BlockId),
+    Branch { condition: VReg, if_true: BlockId, if_false: BlockId },
     Return,
 }
 
@@ -61,6 +82,7 @@ pub struct Program {
     /// Execution starts at the first block.
     pub blocks: Vec<Block>,
     pub vreg_count: usize,
+    pub local_count: usize,
 }
 
 // ── Printing ──────────────────────────────────────────────────
@@ -68,6 +90,21 @@ pub struct Program {
 impl fmt::Display for VReg {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "v{}", self.0)
+    }
+}
+
+impl fmt::Display for BlockId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "b{}", self.0)
+    }
+}
+
+impl fmt::Display for Variable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Variable::Local { id, name } => write!(f, "{name}.{id}"),
+            Variable::Global { name } => write!(f, "@{name}"),
+        }
     }
 }
 
@@ -115,6 +152,9 @@ impl fmt::Display for Instr {
             Instr::Binary { dest, op, left, right } => {
                 write!(f, "{dest} = {op} {left}, {right}")
             }
+            Instr::Load { dest, from } => write!(f, "{dest} = load {from}"),
+            Instr::Store { to, value } => write!(f, "store {to}, {value}"),
+            Instr::Define { global, value } => write!(f, "define @{global}, {value}"),
             Instr::Print { value } => write!(f, "print {value}"),
         }
     }
@@ -123,6 +163,10 @@ impl fmt::Display for Instr {
 impl fmt::Display for Terminator {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Terminator::Jump(target) => write!(f, "jump {target}"),
+            Terminator::Branch { condition, if_true, if_false } => {
+                write!(f, "branch {condition}, {if_true}, {if_false}")
+            }
             Terminator::Return => write!(f, "return"),
         }
     }
@@ -131,7 +175,7 @@ impl fmt::Display for Terminator {
 impl fmt::Display for Program {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (id, block) in self.blocks.iter().enumerate() {
-            writeln!(f, "b{id}:")?;
+            writeln!(f, "{}:", BlockId(id))?;
             for instr in &block.instrs {
                 writeln!(f, "  {instr}")?;
             }

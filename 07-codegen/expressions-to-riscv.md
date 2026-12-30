@@ -1,6 +1,7 @@
 # Expressions to RISC-V
 
 ## Links
+
 - Up: [[07-codegen/README]]
 - Related: [[lox-rs/COMPILER]] [[07-codegen/riscv-references]] [[05-ir/three-address-code]] [[05-ir/cfg]] [[04-semantics/resolver]] [[Stanford/lecture-63-stack-machines]] [[Stanford/lecture-65-code-generation-i]] [[Stanford/lecture-74-intermediate-code]] [[zettel/Z0003-representation]] [[zettel/Z0004-invariants]]
 - Down: [[07-codegen/what-is-in-the-executable]]
@@ -74,10 +75,10 @@ compiler project is largely about removing those ten.
 
 `lower.rs` has the same shape as the interpreter's `evaluate`, with one change:
 
-| | Returns |
-|---|---|
-| `evaluate(expr)` | The **value** |
-| `expr(expr)` | The **name of the place** where the value will be |
+|                    | Returns                                                 |
+| ------------------ | ------------------------------------------------------- |
+| `evaluate(expr)` | The **value**                                     |
+| `expr(expr)`     | The **name of the place** where the value will be |
 
 ```rust
             Expr::Binary { left, operator, right } => {
@@ -120,13 +121,13 @@ The trick is called **NaN boxing**. A double whose exponent bits are all 1 and w
 means "not a number", and there are about 9,000 trillion such patterns. Arithmetic on RISC-V only ever
 produces one of them, `0x7ff8000000000000`, though negating it can flip the sign bit. The rest are free:
 
-| Value | Bits |
-|---|---|
-| `1` | `0x3ff0000000000000` (an ordinary double) |
+| Value     | Bits                                         |
+| --------- | -------------------------------------------- |
+| `1`     | `0x3ff0000000000000` (an ordinary double)  |
 | `0 / 0` | `0x7ff8000000000000` (the processor's NaN) |
-| `nil` | `0x7ffc000000000001` |
-| `false` | `0x7ffc000000000002` |
-| `true` | `0x7ffc000000000003` |
+| `nil`   | `0x7ffc000000000001`                       |
+| `false` | `0x7ffc000000000002`                       |
+| `true`  | `0x7ffc000000000003`                       |
 
 So a number needs no unpacking, and testing for "not a number" takes two instructions: `and` with the
 tag, then compare.
@@ -206,12 +207,12 @@ comment above its assembly.
 
 Predict each result first. The answers are real output.
 
-| Try | Result | Why |
-|-----|--------|-----|
-| Change `fadd.d` to `fmul.d` in `milestone.s`, then run `wsl -e bash runtime/run.sh milestone` | `2` | From here on, only the assembly matters |
-| `print 1 + true;` | `Operands must be two numbers or two strings.`, exit code 70 | The same as the interpreter |
-| The same program with the `beq` lines deleted from its `.s` file | `NaN` | `true` *is* a NaN, and adding to NaN gives NaN. Without the checks, a type error becomes a wrong answer |
-| Compile `examples/fib.lox` | A list of unsupported features, exit code 65 | Rejected before anything runs |
+| Try                                                                                                   | Result                                                         | Why                                                                                                         |
+| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Change `fadd.d` to `fmul.d` in `milestone.s`, then run `wsl -e bash runtime/run.sh milestone` | `2`                                                          | From here on, only the assembly matters                                                                     |
+| `print 1 + true;`                                                                                   | `Operands must be two numbers or two strings.`, exit code 70 | The same as the interpreter                                                                                 |
+| The same program with the `beq` lines deleted from its `.s` file                                  | `NaN`                                                        | `true` *is* a NaN, and adding to NaN gives NaN. Without the checks, a type error becomes a wrong answer |
+| Compile `examples/fib.lox`                                                                          | A list of unsupported features, exit code 65                   | Rejected before anything runs                                                                               |
 
 **Worth modifying yourself:** the compiler knows that `v0` and `v1` in the milestone are numbers, because
 it wrote the constants itself. Make `lower.rs` compute `const + const` at compile time

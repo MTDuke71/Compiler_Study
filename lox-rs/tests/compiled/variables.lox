@@ -1,0 +1,17 @@
+var a = 1;
+var b;
+print a;
+print b;                    // nil
+a = a + 1;
+print a;
+print b = a * 10;           // an assignment is also a value
+print b;
+var a = true;               // globals can be declared again
+print a;
+
+{
+    var x = 1;
+    var y = x + 1;
+    x = y = 5;
+    print x + y;
+}

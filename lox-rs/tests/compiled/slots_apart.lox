@@ -1,0 +1,4 @@
+// If variables shared stack slots with virtual registers, storing the result
+// of the `and` would overwrite the 1, and this would print 6. It has to be the
+// first line, where both kinds are numbered from 0.
+print 1 + (2 and 3);

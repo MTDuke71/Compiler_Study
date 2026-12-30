@@ -1,0 +1,4 @@
+for (var i = 3; true; i = i - 1) {
+    if (i == 0) i = nil;
+    print 12 / i;
+}

@@ -3,7 +3,7 @@
 ## Links
 - Up: [[README]]
 - Related: [[lox-rs/SCORECARD]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[00-index/holiday-schedule-2026-12]] [[lox-riscv-compiler-plan]]
-- Down: [[07-codegen/expressions-to-riscv]]
+- Down: [[07-codegen/expressions-to-riscv]] [[07-codegen/variables-and-control-flow]]
 
 Compiles a subset of Lox to 64-bit RISC-V. The interpreter is the reference: a compiled program must
 produce the same output, the same errors and the same exit code.
@@ -71,8 +71,8 @@ runtime agree on what a value looks like.
 | Step | Lox features | Status |
 |---|---|---|
 | 1 | Numbers, booleans, `nil`, arithmetic, comparison, `==`, `!`, `print` | Done |
-| 2 | Variables, blocks, `if`, `while`, `for`, `and`, `or` | Next |
-| 3 | Functions that don't capture variables, `return`, recursion | |
+| 2 | Variables, blocks, `if`, `while`, `for`, `and`, `or` | Done |
+| 3 | Functions that don't capture variables, `return`, recursion | Next |
 | Not planned yet | Strings, closures, classes | |
 
 Anything outside the subset is rejected with a message before the program runs.
@@ -85,6 +85,8 @@ Anything outside the subset is rejected with a message before the program runs.
 | Telling types apart at runtime | NaN boxing | A Lox variable can change type, and errors must match the interpreter |
 | IR | Three-address instructions in basic blocks | The form that data flow analysis, SSA and register allocation work on |
 | Where values live | One stack slot per virtual register | Simple and correct first. Register allocation comes later |
+| Variables | Places in memory, with `load` and `store` | Keeps the rule that each virtual register is written once. SSA can be added later |
+| Undefined globals | Checked on every load and store | The error has to come at the right moment, as in the interpreter |
 | Runtime | Rust without its standard library | Prints numbers with the same code as the interpreter. The WSL cross-compiler has no C library |
 
 **If the target becomes the RP2350** (Raspberry Pi Pico 2): its Hazard3 RISC-V cores are 32-bit and have

@@ -1,33 +1,48 @@
 //! Turns the tree into IR.
 
-use crate::ast::{Expr, Stmt};
-use crate::ir::{BinaryOp, Block, Constant, Instr, Program, Terminator, UnaryOp, VReg};
-use crate::token::{Literal, TokenType};
+use std::collections::HashMap;
 
-/// Fails with one message for each statement that uses a part of Lox the
+use crate::ast::{Expr, Stmt};
+use crate::ir::{
+    BinaryOp, Block, BlockId, Constant, Instr, Program, Terminator, UnaryOp, VReg, Variable,
+};
+use crate::token::{Literal, Token, TokenType};
+
+/// Fails with a message for each statement that uses a part of Lox the
 /// compiler doesn't support yet.
 pub fn lower(statements: &[Stmt]) -> Result<Program, Vec<String>> {
-    let mut lowerer = Lowerer { instrs: Vec::new(), vreg_count: 0 };
-    let errors: Vec<String> = statements
-        .iter()
-        .filter_map(|stmt| lowerer.stmt(stmt).err())
-        .collect();
-    if !errors.is_empty() {
-        return Err(errors);
+    let mut lowerer = Lowerer {
+        blocks: Vec::new(),
+        vreg_count: 0,
+        local_count: 0,
+        scopes: Vec::new(),
+        errors: Vec::new(),
+    };
+    lowerer.start_block();
+    for stmt in statements {
+        lowerer.stmt(stmt);
     }
 
+    if !lowerer.errors.is_empty() {
+        return Err(lowerer.errors);
+    }
     Ok(Program {
-        blocks: vec![Block {
-            instrs: lowerer.instrs,
-            terminator: Terminator::Return,
-        }],
+        blocks: lowerer.blocks,
         vreg_count: lowerer.vreg_count,
+        local_count: lowerer.local_count,
     })
 }
 
 struct Lowerer {
-    instrs: Vec<Instr>,
+    /// Instructions are always added to the last block. A block returns until
+    /// `end_block` says where it goes instead.
+    blocks: Vec<Block>,
     vreg_count: usize,
+    local_count: usize,
+    /// Local scopes, innermost last. This has to match the resolver, which
+    /// counted them to fill in each variable's depth.
+    scopes: Vec<HashMap<String, Variable>>,
+    errors: Vec<String>,
 }
 
 impl Lowerer {
@@ -37,25 +52,138 @@ impl Lowerer {
         vreg
     }
 
-    fn stmt(&mut self, stmt: &Stmt) -> Result<(), String> {
+    fn new_local(&mut self, name: &str) -> Variable {
+        let id = self.local_count;
+        self.local_count += 1;
+        Variable::Local { id, name: name.to_string() }
+    }
+
+    fn emit(&mut self, instr: Instr) {
+        self.blocks.last_mut().unwrap().instrs.push(instr);
+    }
+
+    // ── Blocks ────────────────────────────────────────────────
+
+    fn start_block(&mut self) -> BlockId {
+        self.blocks.push(Block { instrs: Vec::new(), terminator: Terminator::Return });
+        self.current_block()
+    }
+
+    fn current_block(&self) -> BlockId {
+        BlockId(self.blocks.len() - 1)
+    }
+
+    /// Often called long after the block was filled, once the block it goes to
+    /// exists. That keeps the blocks in the order of the source.
+    fn end_block(&mut self, block: BlockId, terminator: Terminator) {
+        self.blocks[block.0].terminator = terminator;
+    }
+
+    // ── Statements ────────────────────────────────────────────
+
+    fn stmt(&mut self, stmt: &Stmt) {
+        if let Err(error) = self.try_stmt(stmt) {
+            self.errors.push(error);
+        }
+    }
+
+    fn try_stmt(&mut self, stmt: &Stmt) -> Result<(), String> {
         match stmt {
             Stmt::Expression { expression } => {
                 self.expr(expression)?;
-                Ok(())
             }
             Stmt::Print { expression } => {
                 let value = self.expr(expression)?;
-                self.instrs.push(Instr::Print { value });
-                Ok(())
+                self.emit(Instr::Print { value });
             }
-            Stmt::Var { name, .. } => Err(unsupported("variables", Some(name.line))),
-            Stmt::Block { .. } => Err(unsupported("blocks", None)),
-            Stmt::If { .. } => Err(unsupported("'if'", None)),
-            Stmt::While { .. } => Err(unsupported("loops", None)),
+            Stmt::Var { name, initializer } => {
+                let value = match initializer {
+                    Some(expr) => self.expr(expr)?,
+                    None => self.constant(Constant::Nil),
+                };
+                let name = &name.lexeme;
+                if self.scopes.is_empty() {
+                    self.emit(Instr::Define { global: name.clone(), value });
+                } else {
+                    let local = self.new_local(name);
+                    self.scopes.last_mut().unwrap().insert(name.clone(), local.clone());
+                    self.emit(Instr::Store { to: local, value });
+                }
+            }
+            Stmt::Block { statements } => {
+                self.scopes.push(HashMap::new());
+                for stmt in statements {
+                    self.stmt(stmt);
+                }
+                self.scopes.pop();
+            }
+            Stmt::If { condition, then_branch, else_branch } => {
+                let condition = self.expr(condition)?;
+                let before = self.current_block();
+
+                let if_true = self.start_block();
+                self.stmt(then_branch);
+                let then_end = self.current_block();
+
+                // Without an else, "false" goes straight to what follows.
+                let if_false = self.start_block();
+                self.end_block(before, Terminator::Branch { condition, if_true, if_false });
+                let mut after = if_false;
+                if let Some(else_branch) = else_branch {
+                    self.stmt(else_branch);
+                    let else_end = self.current_block();
+                    after = self.start_block();
+                    self.end_block(else_end, Terminator::Jump(after));
+                }
+                self.end_block(then_end, Terminator::Jump(after));
+            }
+            Stmt::While { condition, body } => {
+                let before = self.current_block();
+
+                // The condition gets its own block, because every turn of the
+                // loop comes back to it.
+                let test = self.start_block();
+                let condition = self.expr(condition)?;
+                let test_end = self.current_block();
+
+                let if_true = self.start_block();
+                self.stmt(body);
+                let body_end = self.current_block();
+
+                let after = self.start_block();
+                self.end_block(before, Terminator::Jump(test));
+                self.end_block(test_end, Terminator::Branch { condition, if_true, if_false: after });
+                self.end_block(body_end, Terminator::Jump(test));
+            }
             Stmt::Function(function) => {
-                Err(unsupported("functions", Some(function.name.line)))
+                return Err(unsupported("functions", Some(function.name.line)));
             }
-            Stmt::Return { keyword, .. } => Err(unsupported("'return'", Some(keyword.line))),
+            Stmt::Return { keyword, .. } => {
+                return Err(unsupported("'return'", Some(keyword.line)));
+            }
+        }
+        Ok(())
+    }
+
+    // ── Expressions ───────────────────────────────────────────
+
+    fn constant(&mut self, value: Constant) -> VReg {
+        let dest = self.new_vreg();
+        self.emit(Instr::Const { dest, value });
+        dest
+    }
+
+    /// The variable that the resolver matched this name to.
+    fn variable(&self, name: &Token, depth: Option<usize>) -> Result<Variable, String> {
+        match depth {
+            Some(depth) => {
+                let scope = &self.scopes[self.scopes.len() - 1 - depth];
+                Ok(scope[&name.lexeme].clone())
+            }
+            None if name.lexeme == "clock" => {
+                Err(unsupported("the native function 'clock'", Some(name.line)))
+            }
+            None => Ok(Variable::Global { name: name.lexeme.clone() }),
         }
     }
 
@@ -70,9 +198,7 @@ impl Lowerer {
                     Literal::String(_) => return Err(unsupported("strings", None)),
                     Literal::Callable(_) => unreachable!("functions can't be written as literals"),
                 };
-                let dest = self.new_vreg();
-                self.instrs.push(Instr::Const { dest, value });
-                Ok(dest)
+                Ok(self.constant(value))
             }
 
             Expr::Grouping { expression } => self.expr(expression),
@@ -85,7 +211,7 @@ impl Lowerer {
                     _ => unreachable!("not a unary operator: {operator}"),
                 };
                 let dest = self.new_vreg();
-                self.instrs.push(Instr::Unary { dest, op, operand });
+                self.emit(Instr::Unary { dest, op, operand });
                 Ok(dest)
             }
 
@@ -106,16 +232,52 @@ impl Lowerer {
                     _ => unreachable!("not a binary operator: {operator}"),
                 };
                 let dest = self.new_vreg();
-                self.instrs.push(Instr::Binary { dest, op, left, right });
+                self.emit(Instr::Binary { dest, op, left, right });
                 Ok(dest)
             }
 
-            Expr::Variable { name, .. } | Expr::Assign { name, .. } => {
-                Err(unsupported("variables", Some(name.line)))
+            Expr::Variable { name, depth } => {
+                let from = self.variable(name, *depth)?;
+                let dest = self.new_vreg();
+                self.emit(Instr::Load { dest, from });
+                Ok(dest)
             }
-            Expr::Logical { operator, .. } => {
-                Err(unsupported("'and' and 'or'", Some(operator.line)))
+
+            Expr::Assign { name, value, depth } => {
+                let value = self.expr(value)?;
+                let to = self.variable(name, *depth)?;
+                self.emit(Instr::Store { to, value });
+                Ok(value)
             }
+
+            // The right side may not run at all, so this is an `if`. Its result
+            // comes from one of two blocks, and a virtual register can only be
+            // written in one place. So the result goes through a variable.
+            Expr::Logical { left, operator, right } => {
+                let result = self.new_local(&operator.lexeme);
+                let condition = self.expr(left)?;
+                self.emit(Instr::Store { to: result.clone(), value: condition });
+                let left_end = self.current_block();
+
+                let right_start = self.start_block();
+                let value = self.expr(right)?;
+                self.emit(Instr::Store { to: result.clone(), value });
+                let right_end = self.current_block();
+
+                let after = self.start_block();
+                let (if_true, if_false) = match operator.token_type {
+                    TokenType::And => (right_start, after),
+                    TokenType::Or => (after, right_start),
+                    _ => unreachable!("not a logical operator: {operator}"),
+                };
+                self.end_block(left_end, Terminator::Branch { condition, if_true, if_false });
+                self.end_block(right_end, Terminator::Jump(after));
+
+                let dest = self.new_vreg();
+                self.emit(Instr::Load { dest, from: result });
+                Ok(dest)
+            }
+
             Expr::Call { paren, .. } => Err(unsupported("calls", Some(paren.line))),
         }
     }
@@ -130,12 +292,14 @@ fn unsupported(feature: &str, line: Option<usize>) -> String {
 mod tests {
     use super::*;
     use crate::parser::Parser;
+    use crate::resolver::Resolver;
     use crate::scanner::Scanner;
 
     fn lower_source(source: &str) -> Result<Program, Vec<String>> {
         let mut parser = Parser::new(Scanner::new(source).scan_tokens());
-        let statements = parser.parse();
+        let mut statements = parser.parse();
         assert!(!parser.had_error, "Test source must parse");
+        Resolver::resolve(&mut statements).expect("Test source must resolve");
         lower(&statements)
     }
 
@@ -165,14 +329,43 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_features_are_all_reported() {
-        let errors = lower_source("var a = 1;\nprint 1;\nprint a;\nprint \"hi\";").unwrap_err();
+    fn a_loop_becomes_blocks() {
+        let source = "{ var i = 0; while (i < 3) i = i + 1; print i; }";
         assert_eq!(
-            errors,
+            lower_source(source).unwrap().to_string(),
+            "b0:
+  v0 = const 0
+  store i.0, v0
+  jump b1
+b1:
+  v1 = load i.0
+  v2 = const 3
+  v3 = lt v1, v2
+  branch v3, b2, b3
+b2:
+  v4 = load i.0
+  v5 = const 1
+  v6 = add v4, v5
+  store i.0, v6
+  jump b1
+b3:
+  v7 = load i.0
+  print v7
+  return
+"
+        );
+    }
+
+    #[test]
+    fn unsupported_features_are_all_reported() {
+        let source = "fun f() {}\nprint 1;\nif (true) { print f(); }\nprint \"hi\";\nprint clock;";
+        assert_eq!(
+            lower_source(source).unwrap_err(),
             [
-                "[line 1] The compiler doesn't support variables yet.",
-                "[line 3] The compiler doesn't support variables yet.",
+                "[line 1] The compiler doesn't support functions yet.",
+                "[line 3] The compiler doesn't support calls yet.",
                 "The compiler doesn't support strings yet.",
+                "[line 5] The compiler doesn't support the native function 'clock' yet.",
             ]
         );
     }

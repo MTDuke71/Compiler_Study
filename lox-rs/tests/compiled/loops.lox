@@ -1,0 +1,16 @@
+var i = 0;
+while (i < 3) i = i + 1;
+print i;
+while (false) print 100;
+
+for (var i = 0; i < 3; i = i + 1) {
+    var fresh;              // nil again on every turn
+    print fresh;
+    fresh = i;
+    for (var j = i; j < 3; j = j + 1) print i * 10 + j;
+}
+print i;                    // still 3, the global
+
+// The condition can change its own variable.
+var n = 5;
+while ((n = n - 1) > 0) print n;

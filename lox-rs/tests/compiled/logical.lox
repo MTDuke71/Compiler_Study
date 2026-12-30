@@ -1,0 +1,22 @@
+// The result is one of the operands, not always a boolean.
+print nil or 1;      print 2 or 3;       print false or nil;
+print nil and 1;     print 2 and 3;      print false and nil;
+print 0 and 4;       print nil or false or 5;
+print 1 and 2 and nil and 3;
+print true or false and false;
+
+// The right side must not run if the left side settles it.
+var ran = 0;
+true or (ran = ran + 1);
+false and (ran = ran + 1);
+print ran;                                  // 0
+false or (ran = ran + 1);
+true and (ran = ran + 1);
+print ran;                                  // 2
+true or -nil;
+print 1 + (false or 2) * (3 and 4);
+if (ran == 2 and (ran > 5 or ran < 3)) print 6;
+
+// Nested on the right, so the right side is itself several blocks.
+print 1 and (2 and 3);      print nil or (false or 4);
+print 1 and (nil or 5);     print nil or (6 and nil);

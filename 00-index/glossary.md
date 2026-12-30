@@ -205,6 +205,7 @@ A sequence of instructions with:
 - One exit point (at end)
 - No branches in middle
 - Fundamental unit in CFG
+- See: [[05-ir/cfg]]
 
 ### Dominance
 In a CFG, node A **dominates** node B if:
@@ -263,6 +264,7 @@ In SSA form:
 - Special function at CFG merge points
 - Selects value based on incoming edge
 - Example: `x = φ(x₁, x₂)` means x comes from x₁ or x₂
+- Not a real machine instruction: it becomes copies before code generation
 - See: [[05-ir/ssa-intuition]]
 
 ### Register Spilling
@@ -290,6 +292,15 @@ The output unit of lexical analysis:
 ---
 
 ## Common Terminology
+
+### Back Edge
+An arrow in the CFG that leads to an earlier block. It is what makes a loop.
+- See: [[05-ir/cfg]]
+
+### Backpatching
+Filling in the target of a jump later, once the code it jumps to exists:
+- Needed because an `if` or a loop jumps to code that hasn't been generated yet
+- See: [[07-codegen/variables-and-control-flow]]
 
 ### Activation Record (Stack Frame)
 Everything one running call needs: arguments, locals, and how to get back to the caller
@@ -326,6 +337,11 @@ A value with no special restrictions:
 - Can be stored in a variable, passed as an argument, and returned from a call
 - Lox functions are first-class, so the callee in `f()` can be any expression
 - See: [[04-semantics/callables-and-native-functions]]
+
+### Linker Relaxation
+The linker replacing instructions with shorter ones once it knows the final addresses:
+- On RISC-V it can reach global variables through the register `gp`
+- See: [[07-codegen/variables-and-control-flow]]
 
 ### Lowering
 Translating a program from one representation to another that is closer to the machine:
@@ -387,6 +403,11 @@ Learning about a program without running it:
 - Visits every path once, including ones that would never be taken
 - Examples: the resolver, type checking, data flow analysis
 - See: [[04-semantics/resolver]] [[06-optimization/data-flow]]
+
+### Terminator
+The last line of a basic block, which says where to go next:
+- In `lox-rs`: `jump`, `branch` or `return`
+- See: [[05-ir/cfg]]
 
 ### Unwinding
 Leaving several nested constructs at once, cleaning up each one on the way out:
