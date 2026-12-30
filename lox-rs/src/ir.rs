@@ -8,9 +8,10 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VReg(pub usize);
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Constant {
     Number(f64),
+    String(String),
     Bool(bool),
     Nil,
 }
@@ -112,6 +113,8 @@ impl fmt::Display for Constant {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Constant::Number(n) => write!(f, "{n}"),
+            // Escaped, because it has to stay on one line.
+            Constant::String(s) => write!(f, "{s:?}"),
             Constant::Bool(b) => write!(f, "{b}"),
             Constant::Nil => write!(f, "nil"),
         }

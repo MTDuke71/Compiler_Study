@@ -42,7 +42,7 @@ functions before compiled functions can be checked.
 | Sun | Dec 27 | Simple translation of IR to RISC-V for arithmetic, plus a tiny runtime with `print`, linked in with gcc. C&T Ch 11 skim |
 | Mon | Dec 28 | ✅ **Done** (with the work of Dec 23–27, see [[lox-rs/COMPILER]]). **MILESTONE: `print 1 + 2;` runs end to end on QEMU.** Build the test harness: run each `.lox` file through the interpreter and the compiled binary, then diff the output |
 | Tue | Dec 29 | ✅ **Done.** Variables, `if` and `while` through IR and code generation, with each feature added to the harness |
-| Wed | Dec 30 | Functions: stack frames, setup and teardown code for each call, the standard RISC-V calling rules |
+| Wed | Dec 30 | ✅ **Strings done instead** ([[07-codegen/strings-and-the-heap]]), as a smaller step first. **Moved to the next session:** functions: stack frames, setup and teardown code for each call, the standard RISC-V calling rules |
 | Thu | Dec 31 | Light: grow the Lox test suite and run all of it through the harness |
 | Fri | Jan 1 | Off, or an hour of reading if you feel like it |
 | Sat | Jan 2 | C&T Ch 13 (register allocation). Decide between simple linear scan and staying stack-based. Stretch goal: recursive `fib` running on RISC-V |

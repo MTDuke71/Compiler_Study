@@ -1,0 +1,25 @@
+print "a" == "a";
+print "a" == "b";
+print "a" != "b";
+print "" == "";
+
+// Two different objects with the same characters.
+print "ab" + "c" == "a" + "bc";
+print "ab" + "c" == "abc";
+print "ab" + "c" != "abc";
+
+// Same length or same beginning isn't enough.
+print "abc" == "abd";
+print "xbc" == "abc";
+print "abc" == "abcd";
+print "abcd" == "abc";
+print "" == "a";
+
+// Never equal to another type.
+print "1" == 1;
+print "nil" == nil;
+print "true" == true;
+print "" == false;
+print nil == "";
+print 0 == "";
+print 0 / 0 == "NaN";

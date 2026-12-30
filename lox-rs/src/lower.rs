@@ -58,6 +58,17 @@ impl Lowerer {
         Variable::Local { id, name: name.to_string() }
     }
 
+    /// Adds a variable to the innermost scope. Returns None outside all scopes,
+    /// where variables are global.
+    fn declare_local(&mut self, name: &Token) -> Option<Variable> {
+        if self.scopes.is_empty() {
+            return None;
+        }
+        let local = self.new_local(&name.lexeme);
+        self.scopes.last_mut().unwrap().insert(name.lexeme.clone(), local.clone());
+        Some(local)
+    }
+
     fn emit(&mut self, instr: Instr) {
         self.blocks.last_mut().unwrap().instrs.push(instr);
     }
@@ -97,18 +108,17 @@ impl Lowerer {
                 self.emit(Instr::Print { value });
             }
             Stmt::Var { name, initializer } => {
+                // Before the initializer, which may be unsupported. The resolver
+                // has checked that the initializer doesn't use the variable.
+                let local = self.declare_local(name);
                 let value = match initializer {
                     Some(expr) => self.expr(expr)?,
                     None => self.constant(Constant::Nil),
                 };
-                let name = &name.lexeme;
-                if self.scopes.is_empty() {
-                    self.emit(Instr::Define { global: name.clone(), value });
-                } else {
-                    let local = self.new_local(name);
-                    self.scopes.last_mut().unwrap().insert(name.clone(), local.clone());
-                    self.emit(Instr::Store { to: local, value });
-                }
+                self.emit(match local {
+                    Some(local) => Instr::Store { to: local, value },
+                    None => Instr::Define { global: name.lexeme.clone(), value },
+                });
             }
             Stmt::Block { statements } => {
                 self.scopes.push(HashMap::new());
@@ -156,10 +166,11 @@ impl Lowerer {
                 self.end_block(body_end, Terminator::Jump(test));
             }
             Stmt::Function(function) => {
-                return Err(unsupported("functions", Some(function.name.line)));
+                self.declare_local(&function.name);
+                return Err(unsupported("functions", function.name.line));
             }
             Stmt::Return { keyword, .. } => {
-                return Err(unsupported("'return'", Some(keyword.line)));
+                return Err(unsupported("'return'", keyword.line));
             }
         }
         Ok(())
@@ -181,7 +192,7 @@ impl Lowerer {
                 Ok(scope[&name.lexeme].clone())
             }
             None if name.lexeme == "clock" => {
-                Err(unsupported("the native function 'clock'", Some(name.line)))
+                Err(unsupported("the native function 'clock'", name.line))
             }
             None => Ok(Variable::Global { name: name.lexeme.clone() }),
         }
@@ -195,7 +206,7 @@ impl Lowerer {
                     Literal::Number(n) => Constant::Number(*n),
                     Literal::Bool(b) => Constant::Bool(*b),
                     Literal::Nil => Constant::Nil,
-                    Literal::String(_) => return Err(unsupported("strings", None)),
+                    Literal::String(s) => Constant::String(s.clone()),
                     Literal::Callable(_) => unreachable!("functions can't be written as literals"),
                 };
                 Ok(self.constant(value))
@@ -278,14 +289,13 @@ impl Lowerer {
                 Ok(dest)
             }
 
-            Expr::Call { paren, .. } => Err(unsupported("calls", Some(paren.line))),
+            Expr::Call { paren, .. } => Err(unsupported("calls", paren.line)),
         }
     }
 }
 
-fn unsupported(feature: &str, line: Option<usize>) -> String {
-    let place = line.map_or(String::new(), |line| format!("[line {line}] "));
-    format!("{place}The compiler doesn't support {feature} yet.")
+fn unsupported(feature: &str, line: usize) -> String {
+    format!("[line {line}] The compiler doesn't support {feature} yet.")
 }
 
 #[cfg(test)]
@@ -357,15 +367,35 @@ b3:
     }
 
     #[test]
-    fn unsupported_features_are_all_reported() {
-        let source = "fun f() {}\nprint 1;\nif (true) { print f(); }\nprint \"hi\";\nprint clock;";
+    fn a_string_stays_on_one_line() {
+        let program = lower_source("print \"two\nlines\";").unwrap();
+        assert_eq!(
+            program.to_string(),
+            "b0:\n  v0 = const \"two\\nlines\"\n  print v0\n  return\n"
+        );
+    }
+
+    #[test]
+    fn a_rejected_local_can_still_be_mentioned() {
+        let source = "{ fun f() {}\nprint f;\nvar a = f();\nprint a; }";
         assert_eq!(
             lower_source(source).unwrap_err(),
             [
                 "[line 1] The compiler doesn't support functions yet.",
                 "[line 3] The compiler doesn't support calls yet.",
-                "The compiler doesn't support strings yet.",
-                "[line 5] The compiler doesn't support the native function 'clock' yet.",
+            ]
+        );
+    }
+
+    #[test]
+    fn unsupported_features_are_all_reported() {
+        let source = "fun f() {}\nprint 1;\nif (true) { print f(); }\nprint clock;";
+        assert_eq!(
+            lower_source(source).unwrap_err(),
+            [
+                "[line 1] The compiler doesn't support functions yet.",
+                "[line 3] The compiler doesn't support calls yet.",
+                "[line 4] The compiler doesn't support the native function 'clock' yet.",
             ]
         );
     }

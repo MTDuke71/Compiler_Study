@@ -1,8 +1,9 @@
 //! Turns IR into RISC-V assembly (RV64 with double-precision floating point).
 //!
 //! Every virtual register and every local variable gets its own 8-byte slot on
-//! the stack. Globals have a fixed address instead. Each instruction loads its operands, works on them in real registers, and stores
-//! its result. That is slow but simple; register allocation will improve it.
+//! the stack. Globals have a fixed address instead. Each instruction loads its
+//! operands, works on them in real registers, and stores its result. That is
+//! slow but simple; register allocation will improve it.
 //!
 //! `s1` holds the not-a-number tag for the whole program.
 
@@ -12,12 +13,9 @@ use std::fmt::Display;
 use crate::ir::{
     BinaryOp, BlockId, Constant, Instr, Program, Terminator, UnaryOp, VReg, Variable,
 };
-use crate::nanbox::{FALSE, NIL, NOT_A_NUMBER_TAG, TRUE, UNDEFINED};
-
-// Indexes into nanbox::TYPE_ERRORS.
-const ONE_NUMBER: usize = 0;
-const TWO_NUMBERS: usize = 1;
-const NUMBERS_OR_STRINGS: usize = 2;
+use crate::nanbox::{
+    FALSE, NIL, NOT_A_NUMBER_TAG, ONE_NUMBER, STRING_TAG, TRUE, TWO_NUMBERS, UNDEFINED,
+};
 
 pub fn generate(program: &Program) -> String {
     let first_local = program.vreg_count * 8;
@@ -31,6 +29,8 @@ pub fn generate(program: &Program) -> String {
         frame_size: (slots + 16).next_multiple_of(16),
         type_errors: BTreeSet::new(),
         globals: BTreeSet::new(),
+        strings: Vec::new(),
+        additions: Vec::new(),
     };
     codegen.program(program);
     codegen.out
@@ -46,6 +46,11 @@ struct Codegen {
     type_errors: BTreeSet<usize>,
     /// The globals this program mentions. Each needs a place in memory.
     globals: BTreeSet<String>,
+    /// The string literals, each only once. They are part of the program file.
+    strings: Vec<String>,
+    /// Where the result of each `+` goes. Each needs code for operands that
+    /// aren't numbers.
+    additions: Vec<VReg>,
 }
 
 impl Codegen {
@@ -82,6 +87,14 @@ impl Codegen {
             }
         }
 
+        for dest in std::mem::take(&mut self.additions) {
+            self.line(format!(".Lnot_numbers_{dest}:"));
+            self.op("mv a0, t0");
+            self.op("mv a1, t1");
+            self.op("call lox_concat");
+            self.op("mv t0, a0");
+            self.op(format!("j .Ladded_{dest}"));
+        }
         for error in std::mem::take(&mut self.type_errors) {
             self.line(format!(".Ltype_error_{error}:"));
             self.op(format!("li a0, {error}"));
@@ -89,6 +102,9 @@ impl Codegen {
         }
         for name in std::mem::take(&mut self.globals) {
             self.global(&name);
+        }
+        for (id, text) in std::mem::take(&mut self.strings).iter().enumerate() {
+            self.string(id, text);
         }
     }
 
@@ -115,16 +131,31 @@ impl Codegen {
         self.op(".text");
     }
 
+    /// A string literal, laid out as `nanbox.rs` describes.
+    fn string(&mut self, id: usize, text: &str) {
+        self.op(".section .rodata");
+        self.op(".balign 8");
+        self.line(format!(".Lstring_{id}:"));
+        self.op(format!(".quad {}", text.len()));
+        self.op(format!(".ascii \"{}\"", escape(text)));
+        self.op(".text");
+    }
+
     fn instr(&mut self, instr: &Instr) {
         match instr {
             Instr::Const { dest, value } => {
-                let bits = match value {
-                    Constant::Number(n) => n.to_bits(),
-                    Constant::Bool(true) => TRUE,
-                    Constant::Bool(false) => FALSE,
-                    Constant::Nil => NIL,
-                };
-                self.op(format!("li t0, {bits:#x}"));
+                match value {
+                    Constant::Number(n) => self.op(format!("li t0, {:#x}", n.to_bits())),
+                    Constant::Bool(true) => self.op(format!("li t0, {TRUE:#x}")),
+                    Constant::Bool(false) => self.op(format!("li t0, {FALSE:#x}")),
+                    Constant::Nil => self.op(format!("li t0, {NIL:#x}")),
+                    Constant::String(text) => {
+                        let id = self.string_id(text);
+                        self.op(format!("la t0, .Lstring_{id}"));
+                        self.op(format!("li t1, {STRING_TAG:#x}"));
+                        self.op("or t0, t0, t1");
+                    }
+                }
                 self.store("t0", *dest);
             }
 
@@ -132,7 +163,8 @@ impl Codegen {
                 self.load("t0", *operand);
                 match op {
                     UnaryOp::Negate => {
-                        self.check_number("t0", ONE_NUMBER);
+                        let error = self.type_error(ONE_NUMBER);
+                        self.check_number("t0", &error);
                         self.op("fmv.d.x ft0, t0");
                         self.op("fneg.d ft0, ft0");
                         self.op("fmv.x.d t0, ft0");
@@ -147,10 +179,15 @@ impl Codegen {
 
             Instr::Binary { dest, op, left, right } => {
                 match op {
+                    // Numbers are added here. Anything else is left to the
+                    // runtime, which returns to `added` or stops the program.
                     BinaryOp::Add => {
-                        self.load_numbers(*left, *right, NUMBERS_OR_STRINGS);
+                        let not_numbers = format!(".Lnot_numbers_{dest}");
+                        self.load_numbers(*left, *right, &not_numbers);
                         self.op("fadd.d ft0, ft0, ft1");
                         self.op("fmv.x.d t0, ft0");
+                        self.line(format!(".Ladded_{dest}:"));
+                        self.additions.push(*dest);
                     }
                     BinaryOp::Subtract => self.arithmetic("fsub.d", *left, *right),
                     BinaryOp::Multiply => self.arithmetic("fmul.d", *left, *right),
@@ -220,31 +257,46 @@ impl Codegen {
     // ── Pieces shared by several instructions ─────────────────
 
     fn arithmetic(&mut self, instruction: &str, left: VReg, right: VReg) {
-        self.load_numbers(left, right, TWO_NUMBERS);
+        let error = self.type_error(TWO_NUMBERS);
+        self.load_numbers(left, right, &error);
         self.op(format!("{instruction} ft0, ft0, ft1"));
         self.op("fmv.x.d t0, ft0");
     }
 
     fn comparison(&mut self, instruction: &str, left: VReg, right: VReg) {
-        self.load_numbers(left, right, TWO_NUMBERS);
+        let error = self.type_error(TWO_NUMBERS);
+        self.load_numbers(left, right, &error);
         self.op(instruction);
         self.flag_to_bool();
     }
 
-    /// Puts the operands in ft0 and ft1, after checking that they are numbers.
-    fn load_numbers(&mut self, left: VReg, right: VReg, error: usize) {
+    /// Puts the operands in ft0 and ft1. If one isn't a number, jumps to
+    /// `otherwise` with the operands in t0 and t1.
+    fn load_numbers(&mut self, left: VReg, right: VReg, otherwise: &str) {
         self.load("t0", left);
         self.load("t1", right);
-        self.check_number("t0", error);
-        self.check_number("t1", error);
+        self.check_number("t0", otherwise);
+        self.check_number("t1", otherwise);
         self.op("fmv.d.x ft0, t0");
         self.op("fmv.d.x ft1, t1");
     }
 
-    fn check_number(&mut self, register: &str, error: usize) {
+    fn check_number(&mut self, register: &str, otherwise: &str) {
         self.op(format!("and t2, {register}, s1"));
-        self.op(format!("beq t2, s1, .Ltype_error_{error}"));
+        self.op(format!("beq t2, s1, {otherwise}"));
+    }
+
+    /// Where to jump to stop with this error.
+    fn type_error(&mut self, error: usize) -> String {
         self.type_errors.insert(error);
+        format!(".Ltype_error_{error}")
+    }
+
+    fn string_id(&mut self, text: &str) -> usize {
+        self.strings.iter().position(|s| s == text).unwrap_or_else(|| {
+            self.strings.push(text.to_string());
+            self.strings.len() - 1
+        })
     }
 
     /// Puts 1 in t0 if it held nil or false, and 0 if it held anything else.
@@ -313,6 +365,17 @@ impl Codegen {
     }
 }
 
+/// For use between quotes in assembly. Anything that could mean something there
+/// becomes a backslash and three octal digits.
+fn escape(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b' '..=b'~' if byte != b'"' && byte != b'\\' => char::from(byte).to_string(),
+            _ => format!("\\{byte:03o}"),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,5 +398,23 @@ mod tests {
         // 8 bytes each, 8 for the local, and 16 for ra and s1, rounded up to a
         // multiple of 16.
         assert_eq!(frame_sizes, [32, 48, 48, 64]);
+    }
+
+    #[test]
+    fn equal_literals_share_one_object() {
+        let literal = |id, text: &str| Instr::Const {
+            dest: VReg(id),
+            value: Constant::String(text.to_string()),
+        };
+        let assembly = generate(&Program {
+            blocks: vec![Block {
+                instrs: vec![literal(0, "a"), literal(1, "b"), literal(2, "a")],
+                terminator: Terminator::Return,
+            }],
+            vreg_count: 3,
+            local_count: 0,
+        });
+        assert_eq!(assembly.matches(".ascii \"a\"").count(), 1);
+        assert_eq!(assembly.matches("la t0, .Lstring_0").count(), 2);
     }
 }

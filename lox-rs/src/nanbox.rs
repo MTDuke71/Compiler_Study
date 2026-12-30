@@ -3,6 +3,10 @@
 //! A number is stored as an ordinary double. The other values use bit patterns
 //! that no calculation produces: a quiet NaN with one extra bit set.
 //!
+//! A string doesn't fit in 64 bits, so its value is an address with a tag on
+//! it. At that address are the string's length in bytes (8 bytes), and then the
+//! bytes themselves. They never change, so any number of values can share them.
+//!
 //! Both the compiler and the runtime include this file, so they can't disagree.
 
 /// If all of these bits are set, the value is not a number.
@@ -17,9 +21,17 @@ pub const NIL: u64 = NOT_A_NUMBER_TAG + 1;
 pub const FALSE: u64 = NOT_A_NUMBER_TAG + 2;
 pub const TRUE: u64 = NOT_A_NUMBER_TAG + 3;
 
+/// If all of these bits are set, the rest of the value is a string's address.
+/// The sign bit tells strings apart from the values above, and an address never
+/// reaches this far up.
+pub const STRING_TAG: u64 = 1 << 63 | NOT_A_NUMBER_TAG;
+
 /// Messages for `lox_type_error`, which is passed an index into this list.
 pub const TYPE_ERRORS: [&str; 3] = [
     "Operand must be a number.",
     "Operands must be numbers.",
     "Operands must be two numbers or two strings.",
 ];
+pub const ONE_NUMBER: usize = 0;
+pub const TWO_NUMBERS: usize = 1;
+pub const NUMBERS_OR_STRINGS: usize = 2;

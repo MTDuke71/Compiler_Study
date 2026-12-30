@@ -3,7 +3,7 @@
 ## Links
 - Up: [[07-codegen/README]]
 - Related: [[07-codegen/expressions-to-riscv]] [[05-ir/cfg]] [[05-ir/ssa-intuition]] [[lox-rs/COMPILER]] [[04-semantics/resolver]] [[Stanford/lecture-80-analysis-of-loops]] [[zettel/Z0001-state]]
-- Down: —
+- Down: [[07-codegen/strings-and-the-heap]]
 
 **Step:** 2 of [[lox-rs/COMPILER]]
 **Read alongside:** Cooper & Torczon, "Intermediate Representations" (the parts on control-flow graphs and
@@ -297,5 +297,7 @@ would take one jump instead of a branch and a jump. What has to happen before th
 
 ## What Comes Next
 
-**Functions.** Everything so far lives in one stack frame, set up once. With recursion, each call needs a
+**Strings** ([[07-codegen/strings-and-the-heap]]): what to do with a value that doesn't fit in 8 bytes.
+
+**Then functions.** Everything so far lives in one stack frame, set up once. With recursion, each call needs a
 frame of its own, and the calling convention stops being a formality.

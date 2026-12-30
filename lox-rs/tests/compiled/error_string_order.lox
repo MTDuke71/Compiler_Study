@@ -1,0 +1,2 @@
+// The left side is fine by itself. The error comes from the outer `+`.
+print ("a" + "b") + (1 + 2);

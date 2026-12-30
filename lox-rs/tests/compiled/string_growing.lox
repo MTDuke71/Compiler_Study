@@ -1,0 +1,24 @@
+// Every length from 0 to 40, so nothing may depend on alignment.
+var line = "";
+var other = "";
+for (var i = 0; i <= 40; i = i + 1) {
+    print line;
+    if (line != other) print "different";
+    line = line + "x";
+    other = "x" + other;
+}
+
+// Two million characters: more than the runtime asks Linux for at a time.
+var big = "0123456789abcdef";
+for (var i = 0; i < 17; i = i + 1) big = big + big;
+var same = big + "";
+print big == same;
+print big + "a" == same + "b";
+
+// Many small ones. An old string must survive all of them.
+var first = "first" + "!";
+var last;
+for (var i = 0; i < 100000; i = i + 1) last = "small" + " string";
+print first;
+print last;
+print big == same;

@@ -97,6 +97,8 @@ fn check(script: &Path, name: &str) -> [bool; 2] {
     let copy = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{unique}.lox"));
     fs::write(&copy, &source).unwrap();
     let compiled = run(COMPILER, &copy);
+    // 101 is a Rust panic. Without this, it would look like a missing feature.
+    assert_ne!(compiled.exit_code, Some(101), "{name} crashes: {}", compiled.stderr);
 
     let out_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("output/compiled");
     for extension in ["ir", "s", "elf"] {

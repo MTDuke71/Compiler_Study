@@ -1,0 +1,9 @@
+// Every string is truthy, even an empty one.
+if ("") print "empty is truthy"; else print "empty is falsey";
+print !"a";
+print !!"";
+print "a" and "b";
+print "a" or "b";
+print nil or "default";
+print "" and "b";
+print ("x" and "y") + ("" or "z");

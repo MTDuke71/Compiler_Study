@@ -320,6 +320,11 @@ Whether operators group left-to-right or right-to-left:
 - **Right**: `a = b = c` = `a = (b = c)`
 - See: [[03-parsing/precedence-and-associativity]]
 
+### Bump Allocator
+The simplest way to hand out memory: keep one pointer, and move it along by the size of each request.
+- Allocating takes a few instructions. Freeing a single object is impossible
+- See: [[07-codegen/strings-and-the-heap]]
+
 ### Closure
 A function together with the scope it was declared in:
 - Captures variables, not their values, so later changes are visible
@@ -332,11 +337,22 @@ Running the same input through two implementations and comparing the results:
 - Finds wrong answers without anyone writing down the right ones
 - See: [[07-codegen/expressions-to-riscv]]
 
+### Fast Path / Slow Path
+Handling the common case with a few inline instructions, and jumping elsewhere for everything else:
+- Example: Lox's `+` adds two numbers directly, and calls the runtime for strings and errors
+- See: [[07-codegen/strings-and-the-heap]]
+
 ### First-Class Value
 A value with no special restrictions:
 - Can be stored in a variable, passed as an argument, and returned from a call
 - Lox functions are first-class, so the callee in `f()` can be any expression
 - See: [[04-semantics/callables-and-native-functions]]
+
+### Garbage
+Memory that the program can no longer reach, but that hasn't been freed:
+- Example: every earlier `s` in a loop of `s = s + "x"`
+- A **garbage collector** finds it and makes it usable again
+- See: [[07-codegen/strings-and-the-heap]] [[Stanford/lecture-87-automatic-memory-management]]
 
 ### Linker Relaxation
 The linker replacing instructions with shorter ones once it knows the final addresses:
@@ -352,6 +368,7 @@ Translating a program from one representation to another that is closer to the m
 Storing any value of a dynamically typed language in the 64 bits of a double:
 - Numbers are ordinary doubles
 - Everything else uses "not a number" bit patterns that arithmetic never produces
+- A string is such a pattern with its address inside
 - See: [[07-codegen/expressions-to-riscv]]
 
 ### Native Function

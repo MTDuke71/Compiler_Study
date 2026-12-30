@@ -1,0 +1,36 @@
+print "hello";
+print "";                                   // an empty line
+print "con" + "cat" + "enate";
+print "" + "";
+print "" + "right";
+print "left" + "";
+
+var greeting = "hello";
+var name = "world";
+var message = greeting + ", " + name + "!";
+print message;
+
+// Adding makes a new string. The old ones don't change.
+var old = message;
+message = message + "?";
+print old;
+print message;
+
+{
+    var a = "local";
+    var b = a;
+    a = a + a;
+    print a;
+    print b;
+}
+
+// A variable can change type, so `+` has to find out again each time.
+var x = 1;
+var i = 0;
+while (i < 4) {
+    print x + x;
+    if (i == 1) x = "s";
+    i = i + 1;
+}
+
+print "same literal"; print "same literal";

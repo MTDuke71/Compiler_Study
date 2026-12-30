@@ -1,0 +1,13 @@
+// Lox has no escapes, so these are ordinary characters.
+print "back\slash \n \t \0 \101 \x41 \";
+print "50% # // /* ; ' ` $HOME .quad 1";
+print "é ü € 日本 🦀";
+print "tab	here";
+print "two
+lines";
+print "ends with a line break
+" + "next";
+print "# at the start";
+print "é" == "é";
+print "digits after é123 and
+456";

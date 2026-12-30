@@ -15,7 +15,8 @@ How many of the 247 programs in `loxcraft/examples` give the right result?
 | 2026-12-26 | 1C: closures | `efbbb36` | 147 | | +16, −3 |
 | 2026-12-28 | 2A, 2B: resolver | `58866b9` | 155 | | +8, including the 3 lost in 1C |
 | 2026-12-28 | Compiler 1: expressions, `print` | `7fdcb9c` | 155 | 58 | 18 compiled and run, 40 correctly rejected |
-| 2026-12-29 | Compiler 2: variables, `if`, loops, `and`/`or` | | 155 | 63 | +5. Most of the rest need strings or functions |
+| 2026-12-29 | Compiler 2: variables, `if`, loops, `and`/`or` | `b6f6693` | 155 | 63 | +5. Most of the rest need strings or functions |
+| 2026-12-30 | Compiler 3: strings | | 155 | 115 | +52. The other 40 that the interpreter passes all need functions |
 
 ## What the History Shows
 

@@ -1,0 +1,1 @@
+print "before"; print "a" + 1; print "after";

@@ -3,7 +3,7 @@
 ## Links
 - Up: [[README]]
 - Related: [[lox-rs/SCORECARD]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[00-index/holiday-schedule-2026-12]] [[lox-riscv-compiler-plan]]
-- Down: [[07-codegen/expressions-to-riscv]] [[07-codegen/variables-and-control-flow]]
+- Down: [[07-codegen/expressions-to-riscv]] [[07-codegen/variables-and-control-flow]] [[07-codegen/strings-and-the-heap]]
 
 Compiles a subset of Lox to 64-bit RISC-V. The interpreter is the reference: a compiled program must
 produce the same output, the same errors and the same exit code.
@@ -38,7 +38,8 @@ produce the same output, the same errors and the same exit code.
 │                                │    │                                │
 │                                │    │ Generated code   does the work │
 │                                │    │ Runtime          runtime.rs    │
-│                                │    │   start, print, stop on error  │
+│                                │    │   start, print, join strings,  │
+│                                │    │   stop on error                │
 └────────────────┬───────────────┘    └────────────────┬───────────────┘
                  ▼ runs on your PC                     ▼ runs on QEMU
               output                                output
@@ -60,7 +61,7 @@ runtime agree on what a value looks like.
 | `src/codegen.rs` | IR → RISC-V assembly |
 | `src/nanbox.rs` | How a value looks in 64 bits. Shared by the compiler and the runtime |
 | `src/bin/loxc.rs` | The command that runs it all |
-| `runtime/runtime.rs` | Linked into every program: start, print, stop on an error |
+| `runtime/runtime.rs` | Linked into every program: start, print, join strings, stop on an error |
 | `runtime/run.sh` | Links and runs, in WSL |
 | `tests/compiled/` | Lox programs run both ways by `tests/compiled.rs` |
 | `tests/loxcraft.rs` | Scores both on the 247 programs in `loxcraft/examples` |
@@ -72,8 +73,9 @@ runtime agree on what a value looks like.
 |---|---|---|
 | 1 | Numbers, booleans, `nil`, arithmetic, comparison, `==`, `!`, `print` | Done |
 | 2 | Variables, blocks, `if`, `while`, `for`, `and`, `or` | Done |
-| 3 | Functions that don't capture variables, `return`, recursion | Next |
-| Not planned yet | Strings, closures, classes | |
+| 3 | Strings | Done |
+| 4 | Functions that don't capture variables, `return`, recursion | Next |
+| Not planned yet | Closures, classes | |
 
 Anything outside the subset is rejected with a message before the program runs.
 
@@ -87,6 +89,8 @@ Anything outside the subset is rejected with a message before the program runs.
 | Where values live | One stack slot per virtual register | Simple and correct first. Register allocation comes later |
 | Variables | Places in memory, with `load` and `store` | Keeps the rule that each virtual register is written once. SSA can be added later |
 | Undefined globals | Checked on every load and store | The error has to come at the right moment, as in the interpreter |
+| Strings | A tagged address of a length and the bytes. Never changed after they are made | Fits the value format, and copying a value stays cheap |
+| Heap memory | Handed out in order, never freed | A garbage collector is a project of its own. A loop that builds long strings can use a lot of memory |
 | Runtime | Rust without its standard library | Prints numbers with the same code as the interpreter. The WSL cross-compiler has no C library |
 
 **If the target becomes the RP2350** (Raspberry Pi Pico 2): its Hazard3 RISC-V cores are 32-bit and have
