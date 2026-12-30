@@ -3,7 +3,7 @@
 ## Links
 - Up: [[07-codegen/README]]
 - Related: [[07-codegen/variables-and-control-flow]] [[07-codegen/expressions-to-riscv]] [[lox-rs/COMPILER]] [[zettel/Z0022-stack-heap-allocation]] [[Stanford/lecture-61-globals-and-heap]] [[Stanford/lecture-69-object-layout]] [[Stanford/lecture-87-automatic-memory-management]]
-- Down: —
+- Down: [[07-codegen/hello-side-by-side]]
 
 **Step:** 3 of [[lox-rs/COMPILER]]
 **Read alongside:** Cooper & Torczon, "Code Shape" (the part on character strings)
