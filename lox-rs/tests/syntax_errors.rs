@@ -105,3 +105,35 @@ fn missing_brace_is_an_error() {
     assert_errors("missing_brace_after_block", "{\nprint 1;", expected);
     assert_errors("missing_brace_after_body", "fun f() {\nprint 1;", expected);
 }
+
+#[test]
+fn invalid_assignment_target_is_reported_at_the_equals_sign() {
+    assert_errors(
+        "invalid_assignment_target_is_reported_at_the_equals_sign",
+        "1\n=\n2;\nprint;",
+        &[
+            "[line 2] Error at '=': Invalid assignment target.",
+            "[line 4] Error at ';': Expect expression.",
+        ],
+    );
+}
+
+#[test]
+fn too_many_parameters_are_reported_at_the_first_extra_one() {
+    let allowed: Vec<String> = (1..=255).map(|i| format!("p{i}")).collect();
+    assert_errors(
+        "too_many_parameters_are_reported_at_the_first_extra_one",
+        &format!("fun f(\n{},\nextra\n) {{}}", allowed.join(", ")),
+        &["[line 3] Error at 'extra': Can't have more than 255 parameters."],
+    );
+}
+
+#[test]
+fn too_many_arguments_are_reported_at_the_first_extra_one() {
+    let allowed = vec!["nil"; 255].join(", ");
+    assert_errors(
+        "too_many_arguments_are_reported_at_the_first_extra_one",
+        &format!("clock(\n{allowed},\nextra\n);"),
+        &["[line 3] Error at 'extra': Can't have more than 255 arguments."],
+    );
+}

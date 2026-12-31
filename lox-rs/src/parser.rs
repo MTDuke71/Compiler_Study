@@ -60,7 +60,7 @@ impl Parser {
         if !self.check(&TokenType::RightParen) {
             loop {
                 if params.len() >= 255 {
-                    self.error("Can't have more than 255 parameters.");
+                    self.error_at(self.current, "Can't have more than 255 parameters.");
                 }
                 params.push(
                     self.consume(TokenType::Identifier, "Expect parameter name.")?
@@ -240,6 +240,7 @@ impl Parser {
         let expr = self.or()?;
 
         if self.match_types(&[TokenType::Equal]) {
+            let equals = self.current - 1;
             let value = self.assignment()?;
 
             if let Expr::Variable { name, .. } = expr {
@@ -250,7 +251,7 @@ impl Parser {
                 });
             }
 
-            self.error("Invalid assignment target.");
+            self.error_at(equals, "Invalid assignment target.");
         }
 
         Ok(expr)
@@ -374,7 +375,7 @@ impl Parser {
         if !self.check(&TokenType::RightParen) {
             loop {
                 if arguments.len() >= 255 {
-                    self.error("Can't have more than 255 arguments.");
+                    self.error_at(self.current, "Can't have more than 255 arguments.");
                 }
                 arguments.push(self.expression()?);
                 if !self.match_types(&[TokenType::Comma]) {
@@ -500,6 +501,12 @@ impl Parser {
             }
             self.advance();
         }
+    }
+
+    /// Reports an error without giving up on the statement.
+    fn error_at(&mut self, token: usize, message: &str) {
+        let Token { line, lexeme, .. } = &self.tokens[token];
+        self.error(&format!("[line {line}] Error at '{lexeme}': {message}"));
     }
 
     fn error(&mut self, message: &str) {

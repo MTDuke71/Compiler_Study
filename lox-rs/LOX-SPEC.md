@@ -345,9 +345,9 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 | LOX-ERR-011 | Missing `)` after expression or arguments | LOX-SYN-033, LOX-SYN-028 | ✅ | ✅ | `unclosed_paren_sets_error` |
 | LOX-ERR-012 | Missing `}` after block | LOX-SYN-012 | ✅ | ✅ | `syntax_errors::missing_brace_is_an_error` |
 | LOX-ERR-013 | Expect expression (unexpected token in primary position) | LOX-SYN-033 | ✅ | ✅ | `loxcraft/print/missing_argument` |
-| LOX-ERR-014 | Invalid assignment target (e.g. `a + b = c`) | LOX-SYN-020 | ✅ | ✅ | `loxcraft/assignment/grouping`, `loxcraft/assignment/infix_operator` |
-| LOX-ERR-015 | More than 255 parameters | LOX-SYN-035 | ✅ | ✅ | `loxcraft/function/too_many_parameters` |
-| LOX-ERR-016 | More than 255 arguments | LOX-SYN-034 | ✅ | ✅ | `loxcraft/function/too_many_arguments` |
+| LOX-ERR-014 | Invalid assignment target (e.g. `a + b = c`) | LOX-SYN-020 | ✅ | ✅ | `loxcraft/assignment/infix_operator`, `syntax_errors::invalid_assignment_target_is_reported_at_the_equals_sign` |
+| LOX-ERR-015 | More than 255 parameters | LOX-SYN-035 | ✅ | ✅ | `loxcraft/function/too_many_parameters`, `syntax_errors::too_many_parameters_are_reported_at_the_first_extra_one` |
+| LOX-ERR-016 | More than 255 arguments | LOX-SYN-034 | ✅ | ✅ | `loxcraft/function/too_many_arguments`, `syntax_errors::too_many_arguments_are_reported_at_the_first_extra_one` |
 
 ### Compile-Time Errors (Resolver)
 
