@@ -77,7 +77,7 @@ runtime agree on what a value looks like.
 | 3 | Strings | Done |
 | 4 | Functions that don't capture variables, `return`, recursion, `clock()` | Done |
 | 5 | No new features: keep values in registers instead of on the stack | Next |
-| Not planned yet | Closures, classes | |
+| Later | Closures, classes, and freeing memory | After the bytecode VM, see [[lox-rs/STUDY-PLAN]] |
 
 Anything outside the subset is rejected with a message before the program runs.
 

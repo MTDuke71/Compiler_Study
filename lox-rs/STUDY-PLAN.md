@@ -2,45 +2,55 @@
 
 ## Links
 - Up: [[README]]
-- Related: [[00-index/curriculum-roadmap]] [[00-index/invariants]]
+- Related: [[lox-rs/LOX-SPEC]] [[lox-rs/COMPILER]] [[lox-rs/SCORECARD]] [[lox-riscv-compiler-plan]] [[00-index/curriculum-roadmap]] [[00-index/invariants]]
 
 ## Purpose
 
-A hands-on study plan for completing the **lox-rs** tree-walk interpreter, following *Crafting Interpreters* Part II (Chapters 4-13). The goal is not just to get code working, but to **understand the design decisions** and connect them back to the compiler theory in the knowledge graph.
+A hands-on study plan for running all of Lox in three ways: by walking the tree, as bytecode, and as RISC-V machine code. It follows *Crafting Interpreters* for the first two, and Cooper & Torczon for the third. The goal is not just to get code working, but to **understand the design decisions** and connect them back to the compiler theory in the knowledge graph.
+
+At the end, Lox gets the few library functions it needs to solve an Advent of Code puzzle.
 
 This plan follows the Read -> Run -> Modify -> Understand cycle from the curriculum.
 
 ---
 
-## Current State (as of 2026-04-02)
+## Current State (as of 2026-12-30)
 
-### What's Built
+| Part | State | Details |
+|------|-------|---------|
+| Scanner, parser, resolver | All of Lox except classes | Shared by everything below |
+| Interpreter | 135 of 177 rules | [[lox-rs/LOX-SPEC]] says which |
+| Compiler to RISC-V | 133 of 177 rules | [[lox-rs/COMPILER]] has its steps and decisions |
+| Bytecode VM | Not started | Phase 5 |
 
-| File | What It Does | CI Chapter | Status |
-|------|-------------|------------|--------|
-| `token.rs` | Token types, Literal enum | Ch 4 | Complete |
-| `scanner.rs` | Hand-written lexer, all Lox tokens | Ch 4 | Complete |
-| `ast.rs` | Expr and Stmt enums | Ch 5-8 | Partial — has Call/Function/Return nodes, missing class nodes |
-| `parser.rs` | Recursive descent, expressions through functions | Ch 6-8 | Complete for current feature set |
-| `environment.rs` | HashMap-based scopes, clone for nesting | Ch 8 | Works but needs rethinking for closures |
-| `interpreter.rs` | Tree-walk eval, variables, control flow, blocks | Ch 7-9 | Core works; function calls and closures are stubs |
-| `main.rs` | REPL + file runner | Ch 4 | Complete |
+Scores on the 247 loxcraft programs are in [[lox-rs/SCORECARD]].
 
-### What's Stubbed
+## The Order
 
-- `Stmt::Function` — parser handles it, interpreter just defines name as `Nil`
-- `Expr::Call` — parser handles it, interpreter returns error
-- `Stmt::Return` — parser handles it, interpreter uses hacky `__return__` string unwinding
+Decided on December 30, 2026. There is no deadline.
 
-### Test Coverage
+| | Step | Read |
+|---|------|------|
+| ✅ | Phases 1 and 2: functions, closures and the resolver in the interpreter | CI Ch 10-11 |
+| ✅ | The compiler, steps 1 to 4: everything except closures and classes | [[lox-rs/COMPILER]] |
+| **Next** | The compiler, step 5: register allocation | Cooper & Torczon, "Register Allocation" |
+| | Phases 3 and 4: classes and inheritance in the interpreter | CI Ch 12-13 |
+| | Phase 5: the bytecode VM, all of Lox | CI Ch 14-30 |
+| | Phase 6: closures, classes and garbage collection in the compiler | What the VM taught |
+| | Phase 7: a small library, and Advent of Code day 1 in Lox | |
 
-53 tests across scanner (13), parser (12), interpreter (28). All green.
+**Why the VM comes before the rest of the compiler:** the two hardest parts left in the compiler are captured
+variables and freeing memory. The book explains both step by step for the VM (Ch 25 and 26). There they can be
+solved in plain Rust, with a debugger, before doing them again in assembly.
+
+**When is Lox finished?** When every rule in [[lox-rs/LOX-SPEC]] works in the interpreter and in the compiler.
+The library waits until then.
 
 ---
 
 ## The Plan
 
-### Phase 1: Functions and Closures (Ch 10)
+### Phase 1: Functions and Closures (Ch 10) ✅
 
 **The big one.** This is where lox-rs goes from "calculator with variables" to "real language." Think of it like adding search to a chess engine that can only do move generation — suddenly the whole thing has a purpose.
 
@@ -136,7 +146,7 @@ counter(); // 2
 
 ---
 
-### Phase 2: Variable Resolution (Ch 11)
+### Phase 2: Variable Resolution (Ch 11) ✅
 
 **Why this exists:** Without a resolver, variable lookup walks the environment chain at runtime every time. The resolver does a static analysis pass that figures out *how many hops* each variable reference needs — like pre-computing an opening book instead of searching from scratch.
 
@@ -183,7 +193,7 @@ counter(); // 2
 
 ---
 
-> **Phases 3 and 4 are postponed** until the compiler handles a small subset of Lox. See [[lox-rs/COMPILER]].
+> **Phases 1 and 2 are done.** Their text is kept as it was written, before the code existed.
 
 ### Phase 3: Classes (Ch 12)
 
@@ -231,7 +241,7 @@ counter(); // 2
 
 ### Phase 4: Inheritance (Ch 13)
 
-**The final chapter.** Lox supports single inheritance with `super`.
+**The final chapter for the interpreter.** Lox supports single inheritance with `super`.
 
 #### Step 4A: Superclasses
 
@@ -255,21 +265,81 @@ counter(); // 2
 
 ---
 
-## After Completion
+### Phase 5: The Bytecode VM (Ch 14-30)
 
-When all four phases are done, lox-rs will be a **complete tree-walk interpreter** for Lox. At that point:
+**The third way to run Lox.** The tree is turned into a compact list of simple instructions, and a small loop
+runs them one by one. It is like replacing a chess program's list of pieces with bitboards: the rules stay the
+same, but the form suits the machine better.
 
-1. **Run the Crafting Interpreters test suite** — Robert Nystrom provides one. Validate against it.
-2. **Write a non-trivial Lox program** — something recursive, with closures and classes. A linked list, a simple game, or an expression evaluator (a Lox program that interprets expressions — compilers all the way down).
-3. **Reflect on the architecture** — what would you change? Where did Rust fight you vs. help you? Document this in a zettel.
-4. **Connect back to the curriculum** — this completes the "hands-on reinforcement" for Weeks 13-14 (lexing + parsing were already done; functions/classes are the meaty part). Update the roadmap.
+| Step | What | CI chapters |
+|------|------|-------------|
+| 5A | Instructions, a disassembler, and the loop that runs them. Expressions and `print` | 14, 15, 17, 18 |
+| 5B | Strings, variables and control flow | 19-23 |
+| 5C | Function calls | 24 |
+| 5D | Closures: captured variables move from the stack to the heap | 25 |
+| 5E | Garbage collection: mark what is still needed, free the rest | 26 |
+| 5F | Classes and inheritance | 27-29 |
+| 5G | Measure, then make it faster | 30 |
+
+**What already exists:** the scanner, parser and resolver, the value format (Ch 30 ends with NaN boxing, see
+`nanbox.rs`), and the test programs.
+
+**Key design decisions:**
+- **Where the bytecode comes from.** The book's VM has no tree: it goes from tokens to bytecode in one pass.
+  Starting from our tree would share the parser, as the interpreter and the compiler do.
+- **How instructions are stored.** Bytes, as in the book, or a Rust `enum`, which is safer but larger.
+- **Who owns the objects.** Rust wants one owner, and a garbage collector wants to reach everything. An arena
+  with indexes instead of pointers is the usual way out.
+
+**Tests:** the programs in `tests/compiled/` and loxcraft can run on the VM from the first step.
+
+**Question to answer by measuring:** `fib(39)` took 62 s in the interpreter and 7.6 s compiled. Where does the
+VM end up?
+
+---
+
+### Phase 6: The Rest of the Compiler
+
+| Step | What | Comes from |
+|------|------|------------|
+| 6A | Closures | 5D |
+| 6B | Classes and inheritance | Phases 3, 4 and 5F |
+| 6C | Garbage collection. New question: which registers and stack slots hold values that are still needed? | 5E |
+
+**Also needed before Lox counts as finished:** two rules in the interpreter.
+- **LOX-ERR-042:** very deep recursion crashes, without a proper error. This can be done any time, for example
+  with Phase 3.
+- **LOX-SEM-150:** local functions are never freed. Decide how after 5E.
+
+---
+
+### Phase 7: A Small Library, and Advent of Code
+
+**The final goal:** solve a day 1 puzzle in Lox. Lox can already do the logic, but it can't read a file or take
+a string apart.
+
+| Step | Native functions | Puzzle |
+|------|------------------|--------|
+| 7A | `readFile`, `length`, `charAt` | 2015 day 1: count parentheses |
+| 7B | `toNumber` | 2017 day 1: add up matching digits. 2018 day 1, part 1: add up numbers |
+| 7C | None, but a fast way to look things up, built from classes | 2018 day 1, part 2: find the first repeated total |
+
+These functions aren't part of Lox, so they don't get rules in [[lox-rs/LOX-SPEC]].
+
+---
+
+## Afterwards
+
+1. **Reflect on the architecture.** What would you change? Where did Rust fight you, and where did it help?
+   Write a zettel about it.
+2. **Update [[00-index/curriculum-roadmap]].** This covers the hands-on part from lexing to code generation.
 
 ### Optional Extensions (pick any that interest you)
 
 - **Static methods** — methods that don't need `this`
 - **Getters** — properties computed on access
 - **Break/continue** in loops
-- **Multi-line strings** or **string interpolation**
+- **String interpolation**
 - **Lambda expressions** — `fun(x) { return x * 2; }` as an expression
 - **Error handling** — try/catch or Result-like patterns
 
@@ -277,24 +347,20 @@ When all four phases are done, lox-rs will be a **complete tree-walk interpreter
 
 ## Pacing
 
-Each phase is roughly **1-2 weeks** at 60-90 min/day:
+No deadline. These estimates are at 60-90 minutes a day, and were made before the work started:
 
-| Phase | Estimated Time | Complexity |
-|-------|---------------|------------|
-| Phase 1: Functions & Closures | 1.5-2 weeks | High (Rc/RefCell refactor) |
-| Phase 2: Resolver | 1 week | Medium (new pass, but mechanical) |
+| Phase | Estimate | Complexity |
+|-------|----------|------------|
 | Phase 3: Classes | 1-1.5 weeks | Medium-high (new types, method binding) |
 | Phase 4: Inheritance | 0.5-1 week | Medium (builds on Phase 3) |
-
-**Total: ~4-6 weeks** — fits naturally into the curriculum's Weeks 13-18 hands-on reinforcement window.
-
-The hardest part is Phase 1C (closures / `Rc<RefCell<>>` refactor). Everything after that builds incrementally.
+| Phase 5: Bytecode VM | 4 weeks, from [[lox-riscv-compiler-plan]] | High (closures and garbage collection) |
+| Phases 6 and 7 | Estimate them after the VM | High, then low |
 
 ---
 
 ## How to Use This Plan
 
-1. **Read the relevant CI chapter** before coding
+1. **Read the relevant chapter** before coding, and check the rules in [[lox-rs/LOX-SPEC]] against it
 2. **Read the existing lox-rs code** for that module — understand what's already there
 3. **Write tests first** for the new feature
 4. **Implement** — get tests green
