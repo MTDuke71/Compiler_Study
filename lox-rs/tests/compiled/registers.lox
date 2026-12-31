@@ -1,0 +1,18 @@
+// The first operand must survive a branch and a possible call to lox_concat.
+fun join(flag) {
+    return "left " + ((flag and ("a" + "b")) or "right");
+}
+print join(true);
+print join(false);
+
+// Both the callee and earlier arguments must survive later calls.
+fun pick(a, b, c) { if (b) return a; return c; }
+print pick(join(true), "ab" == ("a" + "b"), join(false));
+print pick(join(false), 1 != 1, join(true));
+
+// More live values than registers. The inner call can overwrite every
+// caller-saved register. The outer call also passes arguments on the stack.
+fun sum(a,b,c,d,e,f,g,h,i,j,k,l,m) {
+    return a + b + c + d + e + f + g + h + i + j + k + l + m;
+}
+print sum(1,2,3,4,5,6,7,8,9,10,11,12, sum(1,2,3,4,5,6,7,8,9,10,11,12,13));

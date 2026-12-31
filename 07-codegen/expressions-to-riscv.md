@@ -194,8 +194,8 @@ Comparing outputs finds wrong answers. It doesn't find code that is wrong but ge
 From `lox-rs/`:
 
 ```powershell
-cargo run -q --bin loxc tests/compiled/milestone.lox
-cargo run -q --bin loxc tests/compiled/arithmetic.lox
+cargo run -q --bin loxc -- --stack tests/compiled/milestone.lox
+cargo run -q --bin loxc -- --stack tests/compiled/arithmetic.lox
 ```
 
 Then open `output/compiled/milestone.ir` and `milestone.s` side by side. Each IR instruction appears as a

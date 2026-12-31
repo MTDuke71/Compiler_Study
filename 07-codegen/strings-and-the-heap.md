@@ -264,8 +264,8 @@ It is the Advent of Code rule: measure, don't guess. Compiled code is only as fa
 From `lox-rs/`:
 
 ```powershell
-cargo run -q --bin loxc tests/compiled/hello.lox
-cargo run -q --bin loxc tests/compiled/strings.lox
+cargo run -q --bin loxc -- --stack tests/compiled/hello.lox
+cargo run -q --bin loxc -- --stack tests/compiled/strings.lox
 ```
 
 Then open `output/compiled/hello.s`. It is short enough to read all of it. Find the two strings at the end

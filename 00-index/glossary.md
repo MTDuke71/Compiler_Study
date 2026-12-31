@@ -250,14 +250,13 @@ A grammar rule where:
 - See: [[03-parsing/README]]
 
 ### Linear Scan Allocation
-A simple register allocation algorithm:
-- Single pass through instructions in order
-- Assign registers as variables become live
-- Spill to memory when out of registers
-- Fast to compile (~200 lines of code)
-- 95% as good as graph coloring in practice
-- Used in V8, HotSpot, LuaJIT (production JITs)
-- See: [[07-codegen/registers-are-scarce]]
+Visit live intervals in order of their starting points. Reuse a register when its previous value
+is finished. If every eligible register is busy, spill a value to memory.
+See [[07-codegen/registers-are-scarce]].
+
+### Live Interval
+The span from a value's definition to its last required use in an ordering of instructions.
+A single interval can include gaps where the value is dead. See [[zettel/Z0025-live-intervals]].
 
 ### Phi Function
 In SSA form:
@@ -266,6 +265,10 @@ In SSA form:
 - Example: `x = φ(x₁, x₂)` means x comes from x₁ or x₂
 - Not a real machine instruction: it becomes copies before code generation
 - See: [[05-ir/ssa-intuition]]
+
+### Register Pressure
+How many values need registers at a given point. A call can reduce the number of eligible
+registers even when the number of live values stays the same. See [[07-codegen/calling-conventions]].
 
 ### Register Spilling
 When there aren't enough registers:

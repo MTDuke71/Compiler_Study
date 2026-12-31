@@ -1,6 +1,7 @@
 //! Compiles a Lox program to RISC-V and runs it on QEMU.
 //!
-//! Usage: cargo run -q --bin loxc <script.lox>
+//! Usage: cargo run -q --bin loxc -- [--stack] <script.lox>
+//! Use --stack to reproduce the assembly from lessons 1-4.
 //!
 //! Leaves these files in output/compiled/, named after the script:
 //!   NAME.ir   — the intermediate representation
@@ -19,13 +20,17 @@ use lox_rs::scanner::Scanner;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() != 2 {
-        eprintln!("Usage: loxc <script.lox>");
-        exit(64);
-    }
-    let script = Path::new(&args[1]);
+    let (mode, path) = match &args[1..] {
+        [path] if path != "--stack" => (codegen::Mode::LinearScan, path),
+        [flag, path] if flag == "--stack" => (codegen::Mode::Stack, path),
+        _ => {
+            eprintln!("Usage: loxc [--stack] <script.lox>");
+            exit(64);
+        }
+    };
+    let script = Path::new(path);
     let source = fs::read_to_string(script).unwrap_or_else(|e| {
-        eprintln!("Could not read file '{}': {e}", args[1]);
+        eprintln!("Could not read file '{path}': {e}");
         exit(66);
     });
 
@@ -43,7 +48,7 @@ fn main() {
     Resolver::resolve(&mut statements).unwrap_or_else(|errors| reject(errors));
 
     let ir = lower::lower(&statements).unwrap_or_else(|errors| reject(errors));
-    let assembly = codegen::generate(&ir);
+    let assembly = codegen::generate_with(&ir, mode);
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out_dir = root.join("output/compiled");

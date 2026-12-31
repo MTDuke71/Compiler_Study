@@ -1,16 +1,14 @@
 //! Turns IR into RISC-V assembly (RV64 with double-precision floating point).
 //!
-//! Every virtual register and every local variable gets its own 8-byte slot on
-//! the stack. Globals have a fixed address instead. Each instruction loads its
-//! operands, works on them in real registers, and stores its result. That is
-//! slow but simple; register allocation will improve it.
+//! The allocator puts virtual registers in machine registers when it can.
+//! Locals still get 8-byte stack slots. Globals have fixed addresses.
 //!
 //! Lox functions follow the standard RISC-V calling convention, so they can be
 //! mixed with functions of the runtime. A stack frame, from `sp` upward:
 //!
 //! ```text
 //! arguments for calls that need more than eight
-//! virtual registers
+//! spills (all virtual registers with --stack)
 //! locals, starting with the parameters
 //! saved registers
 //! ```
@@ -31,6 +29,7 @@ use crate::nanbox::{
     ADDRESS_BITS, FALSE, FUNCTION_TAG, NIL, NOT_A_NUMBER_TAG, ONE_NUMBER, STRING_TAG, TRUE,
     TWO_NUMBERS, UNDEFINED,
 };
+use crate::regalloc::{Allocation, Location};
 
 /// Linux normally gives a program 8 MB of stack. The rest is for the runtime.
 const STACK_SIZE: usize = 7 << 20;
@@ -39,8 +38,19 @@ const STACK_SIZE: usize = 7 << 20;
 const ARGUMENT_REGISTERS: usize = 8;
 
 pub fn generate(program: &Program) -> String {
+    generate_with(program, Mode::LinearScan)
+}
+
+#[derive(Clone, Copy)]
+pub enum Mode {
+    LinearScan,
+    Stack,
+}
+
+pub fn generate_with(program: &Program, mode: Mode) -> String {
     let mut codegen = Codegen {
         out: String::new(),
+        mode,
         frame: Frame::default(),
         slow_paths: Vec::new(),
         type_errors: BTreeSet::new(),
@@ -54,19 +64,24 @@ pub fn generate(program: &Program) -> String {
 /// Where things are in the stack frame of one function, measured from `sp`.
 #[derive(Default)]
 struct Frame {
-    first_vreg: usize,
+    locations: Vec<Location>,
+    first_spill: usize,
     first_local: usize,
     first_saved: usize,
     size: usize,
     /// Only the main program changes s1 and s2, so only it has to put back
     /// what they held before.
-    saved_registers: &'static [&'static str],
+    saved_registers: Vec<&'static str>,
     /// Added to every label, because each function has a block 0.
     suffix: String,
 }
 
 impl Frame {
-    fn new(id: usize, function: &Function) -> Self {
+    fn new(id: usize, function: &Function, mode: Mode) -> Self {
+        let allocation = match mode {
+            Mode::LinearScan => Allocation::linear_scan(function),
+            Mode::Stack => Allocation::stack_only(function.vreg_count),
+        };
         let most_arguments = function
             .blocks
             .iter()
@@ -78,12 +93,14 @@ impl Frame {
             .max()
             .unwrap_or(0);
 
-        let first_vreg = most_arguments.saturating_sub(ARGUMENT_REGISTERS) * 8;
-        let first_local = first_vreg + function.vreg_count * 8;
+        let first_spill = most_arguments.saturating_sub(ARGUMENT_REGISTERS) * 8;
+        let first_local = first_spill + allocation.slots * 8;
         let first_saved = first_local + function.local_count * 8;
-        let saved_registers: &[&str] = if id == 0 { &["ra", "s1", "s2"] } else { &["ra"] };
+        let mut saved_registers = if id == 0 { vec!["ra", "s1", "s2"] } else { vec!["ra"] };
+        saved_registers.extend_from_slice(allocation.saved);
         Frame {
-            first_vreg,
+            locations: allocation.locations,
+            first_spill,
             first_local,
             first_saved,
             // The calling convention wants sp to be a multiple of 16.
@@ -105,6 +122,7 @@ enum SlowPath {
 
 struct Codegen {
     out: String,
+    mode: Mode,
     /// The function being generated.
     frame: Frame,
     slow_paths: Vec<SlowPath>,
@@ -148,7 +166,7 @@ impl Codegen {
     // ── Functions ─────────────────────────────────────────────
 
     fn function(&mut self, id: usize, function: &Function) {
-        self.frame = Frame::new(id, function);
+        self.frame = Frame::new(id, function, self.mode);
         if id == 0 {
             self.line("lox_main:");
         } else {
@@ -220,7 +238,8 @@ impl Codegen {
     }
 
     fn access_saved_registers(&mut self, instruction: &str) {
-        for (i, register) in self.frame.saved_registers.iter().enumerate() {
+        for i in 0..self.frame.saved_registers.len() {
+            let register = self.frame.saved_registers[i];
             self.stack_access(instruction, register, self.frame.first_saved + i * 8);
         }
     }
@@ -359,19 +378,20 @@ impl Codegen {
     fn instr(&mut self, instr: &Instr) {
         match instr {
             Instr::Const { dest, value } => {
+                let dst = self.destination(*dest);
                 match value {
-                    Constant::Number(n) => self.op(format!("li t0, {:#x}", n.to_bits())),
-                    Constant::Bool(true) => self.op(format!("li t0, {TRUE:#x}")),
-                    Constant::Bool(false) => self.op(format!("li t0, {FALSE:#x}")),
-                    Constant::Nil => self.op(format!("li t0, {NIL:#x}")),
+                    Constant::Number(n) => self.op(format!("li {dst}, {:#x}", n.to_bits())),
+                    Constant::Bool(true) => self.op(format!("li {dst}, {TRUE:#x}")),
+                    Constant::Bool(false) => self.op(format!("li {dst}, {FALSE:#x}")),
+                    Constant::Nil => self.op(format!("li {dst}, {NIL:#x}")),
                     Constant::String(text) => {
                         let id = self.string_id(text);
-                        self.op(format!("la t0, .Lstring_{id}"));
+                        self.op(format!("la {dst}, .Lstring_{id}"));
                         self.op(format!("li t1, {STRING_TAG:#x}"));
-                        self.op("or t0, t0, t1");
+                        self.op(format!("or {dst}, {dst}, t1"));
                     }
                 }
-                self.store("t0", *dest);
+                self.store(dst, *dest);
             }
 
             Instr::Unary { dest, op, operand } => {
@@ -428,17 +448,18 @@ impl Codegen {
             }
 
             Instr::Load { dest, from } => {
+                let dst = self.destination(*dest);
                 match from {
                     Variable::Local { id, .. } => {
-                        self.stack_access("ld", "t0", self.frame.first_local + id * 8);
+                        self.stack_access("ld", dst, self.frame.first_local + id * 8);
                     }
                     Variable::Global { name } => {
                         self.global_address(name);
-                        self.op("ld t0, 0(t1)");
-                        self.check_defined("t0", name);
+                        self.op(format!("ld {dst}, 0(t1)"));
+                        self.check_defined(dst, name);
                     }
                 }
-                self.store("t0", *dest);
+                self.store(dst, *dest);
             }
 
             Instr::Store { to, value } => {
@@ -549,14 +570,31 @@ impl Codegen {
         self.op("addi t0, t0, 2");
     }
 
-    // ── The stack ─────────────────────────────────────────────
+    // ── Virtual registers and the stack ───────────────────────
+
+    /// Constants and loads can write directly into their final register.
+    /// For a spill, use t0 and let store() write the slot.
+    fn destination(&self, to: VReg) -> &'static str {
+        match self.frame.locations[to.0] {
+            Location::Register(dst) => dst,
+            _ => "t0",
+        }
+    }
 
     fn load(&mut self, register: &str, from: VReg) {
-        self.stack_access("ld", register, self.frame.first_vreg + from.0 * 8);
+        match self.frame.locations[from.0] {
+            Location::Register(src) => self.op(format!("mv {register}, {src}")),
+            Location::Slot(i) => self.stack_access("ld", register, self.frame.first_spill + i * 8),
+            Location::Discard => unreachable!("read of discarded {from}"),
+        }
     }
 
     fn store(&mut self, register: &str, to: VReg) {
-        self.stack_access("sd", register, self.frame.first_vreg + to.0 * 8);
+        match self.frame.locations[to.0] {
+            Location::Register(dst) if dst != register => self.op(format!("mv {dst}, {register}")),
+            Location::Slot(i) => self.stack_access("sd", register, self.frame.first_spill + i * 8),
+            Location::Register(_) | Location::Discard => {}
+        }
     }
 
     /// An instruction only has room for offsets up to 2047.
@@ -615,11 +653,31 @@ mod tests {
     }
 
     #[test]
+    fn add_needs_no_temporary_stack_slots() {
+        let program = main_program(
+            vec![
+                Instr::Const { dest: VReg(0), value: Constant::Number(1.0) },
+                Instr::Const { dest: VReg(1), value: Constant::Number(2.0) },
+                Instr::Binary { dest: VReg(2), op: BinaryOp::Add, left: VReg(0), right: VReg(1) },
+                Instr::Print { value: VReg(2) },
+            ],
+            3,
+            0,
+        );
+        let stack = generate_with(&program, Mode::Stack);
+        assert_eq!(stack.matches("(sp)").count(), 12);
+        let assembly = generate(&program);
+        // Only ra, s1 and s2 are saved and restored.
+        assert_eq!(assembly.matches("(sp)").count(), 6);
+        assert!(assembly.contains("addi sp, sp, -32"));
+    }
+
+    #[test]
     fn the_frame_has_room_for_everything_and_stays_aligned() {
         // Running the program doesn't show this: QEMU accepts any sp.
         let frame_sizes = [1, 2, 3, 4].map(|vreg_count| {
             let program = main_program(vec![], vreg_count, 1);
-            [0, 1].map(|id| Frame::new(id, &program.functions[0]).size)
+            [0, 1].map(|id| Frame::new(id, &program.functions[0], Mode::Stack).size)
         });
         // 8 bytes each, 8 for the local, 24 for the main program's saved
         // registers or 8 for another function's, rounded up to a multiple of 16.
@@ -628,17 +686,26 @@ mod tests {
 
     #[test]
     fn the_frame_has_room_for_arguments_on_the_stack() {
-        let call = |count| Instr::Call {
-            dest: VReg(0),
-            callee: VReg(0),
-            arguments: vec![VReg(0); count],
-            line: 1,
-        };
-        let first_vregs = [0, 8, 9, 20].map(|count| {
-            let program = main_program(vec![call(count), call(1)], 1, 0);
-            Frame::new(0, &program.functions[0]).first_vreg
+        let first_spills = [0, 8, 9, 20].map(|count| {
+            let mut instrs: Vec<_> = (0..=count)
+                .map(|i| Instr::Const { dest: VReg(i), value: Constant::Nil })
+                .collect();
+            instrs.push(Instr::Call {
+                dest: VReg(count + 1),
+                callee: VReg(0),
+                arguments: (1..=count).map(VReg).collect(),
+                line: 1,
+            });
+            let program = main_program(instrs, count + 2, 1);
+            let frame = Frame::new(0, &program.functions[0], Mode::LinearScan);
+            if count == 20 {
+                // 12 outgoing stack arguments, 9 spills, 1 local, 12 saved registers.
+                assert_eq!(frame.first_local, (12 + 9) * 8);
+                assert_eq!(frame.size, (12 + 9 + 1 + 12) * 8);
+            }
+            frame.first_spill
         });
-        assert_eq!(first_vregs, [0, 0, 8, 96]);
+        assert_eq!(first_spills, [0, 0, 8, 96]);
     }
 
     #[test]

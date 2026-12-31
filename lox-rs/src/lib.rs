@@ -7,6 +7,7 @@ pub mod ir;
 pub mod lower;
 pub mod nanbox;
 pub mod parser;
+mod regalloc;
 pub mod resolver;
 pub mod scanner;
 pub mod token;

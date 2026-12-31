@@ -11,6 +11,27 @@ mod common;
 use common::{run, COMPILER, INTERPRETER};
 
 #[test]
+fn large_offsets_still_work_after_register_allocation() {
+    // 255 parameters and two locals put the last local 2048 bytes above sp.
+    // The caller also needs space for both spilled values and stack arguments.
+    let names = (0..255).map(|i| format!("p{i}")).collect::<Vec<_>>().join(", ");
+    let args = (0..255).map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
+    let source = format!(
+        "fun big({names}) {{
+            var first = p0 + p7;
+            var last = p8 + p254;
+            return first + last;
+        }}
+        print big({args});"
+    );
+    let script = Path::new(env!("CARGO_TARGET_TMPDIR")).join("large_offsets.lox");
+    fs::write(&script, source).unwrap();
+    let expected = run(INTERPRETER, &script);
+    assert_eq!(expected.stdout.trim(), "269");
+    assert_eq!(run(COMPILER, &script), expected);
+}
+
+#[test]
 fn compiled_programs_match_the_interpreter() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/compiled");
     let scripts: Vec<_> = fs::read_dir(dir)

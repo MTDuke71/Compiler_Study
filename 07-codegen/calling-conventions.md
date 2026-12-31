@@ -42,8 +42,10 @@ were callee-saved, even the smallest function would have to save registers befor
 
 ### How `lox-rs` Uses This
 
-- **`t0`–`t2`** hold values for the length of one IR instruction. No call happens in between, so they are never
-  saved.
+- **`t0`–`t2`** hold scratch values within one IR instruction. **`t6`** handles large stack offsets.
+- **`t3`–`t5`** hold temporary values that don't have to survive a call. **`s3`–`s11`** can hold values
+  across calls. The function saves the ones it uses and restores them on every return.
+  See [[07-codegen/registers-are-scarce]].
 - **`s1`** holds the "not a number" tag and **`s2`** the stack limit. The main program sets them once. Every
   function relies on them, and none has to load them again, because the convention says that calls don't change
   them. That includes calls to the runtime, which `rustc` compiled without knowing about Lox.

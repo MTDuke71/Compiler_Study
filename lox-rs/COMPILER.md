@@ -3,7 +3,7 @@
 ## Links
 - Up: [[README]]
 - Related: [[lox-rs/SCORECARD]] [[lox-rs/STUDY-PLAN]] [[lox-rs/LOX-SPEC]] [[00-index/holiday-schedule-2026-12]] [[lox-riscv-compiler-plan]]
-- Down: [[07-codegen/expressions-to-riscv]] [[07-codegen/variables-and-control-flow]] [[07-codegen/strings-and-the-heap]] [[07-codegen/functions-and-stack-frames]]
+- Down: [[07-codegen/expressions-to-riscv]] [[07-codegen/variables-and-control-flow]] [[07-codegen/strings-and-the-heap]] [[07-codegen/functions-and-stack-frames]] [[07-codegen/registers-are-scarce]]
 
 Compiles a subset of Lox to 64-bit RISC-V. The interpreter is the reference: a compiled program must
 produce the same output, the same errors and the same exit code.
@@ -27,7 +27,7 @@ produce the same output, the same errors and the same exit code.
 │                                │    │                                │
 │ Interpreter   interpreter.rs   │    │ Lowering      lower.rs         │
 │   walks the tree and does      │    │   tree → IR (ir.rs)            │
-│   the work itself              │    │                                │
+│   the work itself              │    │ Allocation    regalloc.rs      │
 │                                │    │ Code generator   codegen.rs    │
 │ Environment   environment.rs   │    │   IR → RISC-V assembly         │
 │   variables, looked up by name │    │                                │
@@ -58,6 +58,7 @@ runtime agree on what a value looks like.
 |---|---|
 | `src/ir.rs` | The IR, and how it prints |
 | `src/lower.rs` | Tree → IR |
+| `src/regalloc.rs` | Live intervals → machine registers or stack slots, one function at a time |
 | `src/codegen.rs` | IR → RISC-V assembly |
 | `src/nanbox.rs` | How a value looks in 64 bits. Shared by the compiler and the runtime |
 | `src/bin/loxc.rs` | The command that runs it all |
@@ -76,10 +77,14 @@ runtime agree on what a value looks like.
 | 2 | Variables, blocks, `if`, `while`, `for`, `and`, `or` | Done |
 | 3 | Strings | Done |
 | 4 | Functions that don't capture variables, `return`, recursion, `clock()` | Done |
-| 5 | No new features: keep values in registers instead of on the stack | Next |
+| 5 | Linear scan register allocation | Done |
 | Later | Closures, classes, and freeing memory | After the bytecode VM, see [[lox-rs/STUDY-PLAN]] |
 
 Anything outside the subset is rejected with a message before the program runs.
+
+From `lox-rs/`, run `cargo run -q --bin loxc tests/compiled/add.lox` for linear scan or
+`cargo run -q --bin loxc -- --stack tests/compiled/add.lox` for the layout in steps 1–4.
+Both write `output/compiled/add.s`.
 
 ## Decisions
 
@@ -91,7 +96,7 @@ Anything outside the subset is rejected with a message before the program runs.
 | Calls | The standard RISC-V convention | Native functions such as `clock()` can be ordinary Rust functions |
 | Function values | A new heap object each time `fun` runs | In Lox, two functions made by the same `fun` aren't equal. Closures will need the object too |
 | Too much recursion | A check in every function, with the limit in `s2` | One instruction per call instead of a crash. The interpreter does crash |
-| Where values live | One stack slot per virtual register | Simple and correct first. Register allocation comes later |
+| Where temporary values live | Linear scan over `t3`–`t5` and `s3`–`s11`, with spills to the stack | Values needed across calls must survive them. Short-lived values can reuse a register at the last read |
 | Variables | Places in memory, with `load` and `store` | Keeps the rule that each virtual register is written once. SSA can be added later |
 | Undefined globals | Checked on every load and store | The error has to come at the right moment, as in the interpreter |
 | Strings | A tagged address of a length and the bytes. Never changed after they are made | Fits the value format, and copying a value stays cheap |

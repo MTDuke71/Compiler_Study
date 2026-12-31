@@ -3,7 +3,7 @@
 ## Links
 - Up: [[07-codegen/README]]
 - Related: [[07-codegen/calling-conventions]] [[07-codegen/strings-and-the-heap]] [[07-codegen/variables-and-control-flow]] [[04-semantics/functions-and-return]] [[lox-rs/COMPILER]] [[Stanford/lecture-60-activation-records]]
-- Down: —
+- Down: [[07-codegen/registers-are-scarce]]
 
 **Step:** 4 of [[lox-rs/COMPILER]]
 **Read alongside:** Cooper & Torczon, "The Procedure Abstraction" (activation records and linkages)
@@ -308,8 +308,8 @@ It also means that a local function can't call *itself*, because its own name is
 From `lox-rs/`:
 
 ```powershell
-cargo run -q --bin loxc tests/compiled/add.lox
-cargo run -q --bin loxc tests/compiled/recursion.lox
+cargo run -q --bin loxc -- --stack tests/compiled/add.lox
+cargo run -q --bin loxc -- --stack tests/compiled/recursion.lox
 ```
 
 Start with `output/compiled/add.s`. Find `lox_function_1_add` and read only that function. It is about 30
@@ -346,5 +346,5 @@ is for.
 
 ## What Comes Next
 
-**Register allocation.** Nearly every instruction still goes through the stack. This is the last big idea in
-the schedule, and it is where the compiled code can get a lot faster.
+[[07-codegen/registers-are-scarce|Register allocation]]. Leave off `--stack` to see which trips through
+memory disappear from `add` and how `fib` keeps a value alive across a recursive call.

@@ -184,7 +184,7 @@ What is really there is `"hello"`.
 From `lox-rs/`:
 
 ```powershell
-cargo run -q --bin loxc tests/compiled/hello.lox
+cargo run -q --bin loxc -- --stack tests/compiled/hello.lox
 wsl -e riscv64-unknown-elf-objdump -d -M no-aliases --disassemble=lox_main output/compiled/hello.elf
 wsl -e riscv64-unknown-elf-objdump -s -j .rodata output/compiled/hello.elf
 ```

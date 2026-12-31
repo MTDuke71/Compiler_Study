@@ -14,7 +14,7 @@ This plan follows the Read -> Run -> Modify -> Understand cycle from the curricu
 
 ---
 
-## Current State (as of 2026-12-30)
+## Current State (as of 2026-12-31)
 
 | Part | State | Details |
 |------|-------|---------|
@@ -33,8 +33,8 @@ Decided on December 30, 2026. There is no deadline.
 |---|------|------|
 | ✅ | Phases 1 and 2: functions, closures and the resolver in the interpreter | CI Ch 10-11 |
 | ✅ | The compiler, steps 1 to 4: everything except closures and classes | [[lox-rs/COMPILER]] |
-| **Next** | The compiler, step 5: register allocation | Cooper & Torczon, "Register Allocation" |
-| | Phases 3 and 4: classes and inheritance in the interpreter | CI Ch 12-13 |
+| ✅ | The compiler, step 5, register allocation | [[07-codegen/registers-are-scarce]] and Cooper & Torczon, "Register Allocation" |
+| **Next** | Phases 3 and 4, starting with Step 3A, class declarations and instances in the interpreter | CI Ch 12-13 |
 | | Phase 5: the bytecode VM, all of Lox | CI Ch 14-30 |
 | | Phase 6: closures, classes and garbage collection in the compiler | What the VM taught |
 | | Phase 7: a small library, and Advent of Code day 1 in Lox | |
@@ -195,6 +195,12 @@ counter(); // 2
 
 > **Phases 1 and 2 are done.** Their text is kept as it was written, before the code existed.
 
+### Compiler Step 5 ✅
+
+[[07-codegen/registers-are-scarce]] follows `add` and `fib` through the linear scan allocator.
+Use `loxc --stack` to compare the earlier assembly with the default. On December 31, the median
+time for `fib(39)` on QEMU went from 6.15 s to 5.60 s. The language rules and scores stayed the same.
+
 ### Phase 3: Classes (Ch 12)
 
 **Where Lox gets object-oriented.** This is a big chapter but the groundwork from Phase 1 (callable trait, closures) makes it tractable.
@@ -293,8 +299,8 @@ same, but the form suits the machine better.
 
 **Tests:** the programs in `tests/compiled/` and loxcraft can run on the VM from the first step.
 
-**Question to answer by measuring:** `fib(39)` took 62 s in the interpreter and 7.6 s compiled. Where does the
-VM end up?
+**Question to answer by measuring:** `fib(39)` took 62 s in the interpreter on December 28 and 5.60 s
+compiled with register allocation on December 31. Where does the VM end up? Time all three on the same day.
 
 ---
 

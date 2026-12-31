@@ -262,8 +262,8 @@ already knows what to do and where everything is.
 From `lox-rs/`:
 
 ```powershell
-cargo run -q --bin loxc tests/compiled/counter.lox
-cargo run -q --bin loxc tests/compiled/primes.lox
+cargo run -q --bin loxc -- --stack tests/compiled/counter.lox
+cargo run -q --bin loxc -- --stack tests/compiled/primes.lox
 ```
 
 Open `output/compiled/counter.ir` and `counter.s` side by side. Then try drawing the picture for `primes.ir`
