@@ -587,6 +587,16 @@ mod tests {
     }
 
     #[test]
+    fn a_variable_can_change_its_type() {
+        // LOX-SEM-006
+        let global = "var a = 1; a = nil; a = \"x\"; var result = a + a;";
+        assert_eq!(result_of(global), Literal::String("xx".to_string()));
+
+        let local = "var result; { var a = \"x\"; a = true; a = 2; result = a + a; }";
+        assert_eq!(result_of(local), Literal::Number(4.0));
+    }
+
+    #[test]
     fn falling_off_the_end_returns_nil() {
         // LOX-SEM-087
         let source = "fun f() { 1 + 1; } var result = f();";

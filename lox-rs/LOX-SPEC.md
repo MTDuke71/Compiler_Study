@@ -21,9 +21,9 @@ There are two implementations: the **interpreter**, and the **compiler** to RISC
 |----------|-------|-------------|----------|
 | LOX-LEX (Lexical) | 17 | 17 | 17 |
 | LOX-SYN (Syntax) | 33 | 27 | 27 |
-| LOX-SEM (Semantic) | 94 | 70 | 67 |
+| LOX-SEM (Semantic) | 97 | 71 | 68 |
 | LOX-ERR (Errors) | 30 | 20 | 21 |
-| **Total** | **174** | **134** | **132** |
+| **Total** | **177** | **135** | **133** |
 
 LOX-SYN-002 counts as done, although it lacks class declarations.
 
@@ -31,9 +31,10 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 
 | | Interpreter | Compiler |
 |---|---|---|
-| Classes and inheritance, 39 rules | Not yet | Not yet |
+| Classes and inheritance, 40 rules | Not yet | Not yet |
 | Closures: LOX-SEM-088, 089, 090 | Done | Rejected with a message |
 | Stack overflow: LOX-ERR-042 | Crashes without a proper error | Done |
+| Freeing memory: LOX-SEM-150 | Partly, so not counted | Never frees anything |
 
 **Every rule marked ✅ has a test.** Two kinds of mistakes are easy to miss, so they have tests of their own:
 
@@ -158,7 +159,7 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 
 ## LOX-SEM: Semantic Rules
 
-*Source: CI Chapters 7-13*
+*Source: CI Chapters 3, 7-13*
 
 ### Types and Values
 
@@ -169,6 +170,7 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 | LOX-SEM-003 | Strings are sequences of characters (no escape processing) | ✅ `token::Literal` | ✅ `nanbox.rs` | `loxcraft/string/literals`, `compiled/string_characters` |
 | LOX-SEM-004 | Booleans are `true` or `false` | ✅ `token::Literal` | ✅ `nanbox.rs` | `bool_literal` |
 | LOX-SEM-005 | `nil` represents the absence of a value | ✅ `token::Literal` | ✅ `nanbox.rs` | `nil_literal` |
+| LOX-SEM-006 | Dynamic typing: a variable can hold a value of any type, and the type can change. Using a wrong type is only an error when that code runs | ✅ `token::Literal` | ✅ `nanbox.rs` | `a_variable_can_change_its_type`, `compiled/changing_types` |
 
 ### Truthiness
 
@@ -265,7 +267,7 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 | ID | Rule | Interpreter | Compiler | Tests |
 |---|---|---|---|---|
 | LOX-SEM-080 | A function declaration creates a function object and binds it to the name in the current scope | ✅ `interpreter::execute` | ✅ `lower::try_stmt` | `call_returns_a_value`, `compiled/functions` |
-| LOX-SEM-081 | Functions are first-class values: can be stored in variables, passed as arguments, returned | ✅ `callable::LoxCallable` | ✅ `codegen::call` | `functions_can_be_passed_and_returned`, `compiled/function_values` |
+| LOX-SEM-081 | Functions are first-class values: can be stored in variables, passed as arguments, returned. A name without `()` refers to the function and doesn't call it | ✅ `callable::LoxCallable` | ✅ `codegen::call` | `functions_can_be_passed_and_returned`, `compiled/function_values` |
 | LOX-SEM-082 | Calling a function: evaluate arguments left-to-right, create new environment with params bound to args | ✅ `callable::call` | ✅ `codegen::call` | `recursion_gives_each_call_its_own_parameters`, `compiled/arguments` |
 | LOX-SEM-083 | Wrong number of arguments is a runtime error: "Expected N arguments but got M." | ✅ `interpreter::evaluate` | ✅ `runtime::lox_wrong_argument_count` | `wrong_argument_count_is_an_error`, `compiled/error_too_few` |
 | LOX-SEM-084 | Calling a non-callable value is a runtime error: "Can only call functions and classes." | ✅ `interpreter::evaluate` | ✅ `runtime::lox_not_callable` | `calling_a_non_callable_is_an_error`, `compiled/error_call_number` |
@@ -275,14 +277,14 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 | LOX-SEM-088 | A function captures the environment at declaration time (closure) | ✅ `callable::LoxFunction` | ❌ rejected | `closure_keeps_its_variable_after_the_function_ends`, `loxcraft/closure/nested_closure` |
 | LOX-SEM-089 | When called, the closure environment is the parent of the function's local environment | ✅ `callable::call` | ❌ rejected | `closure_uses_the_declaring_scope_not_the_callers` |
 | LOX-SEM-090 | Multiple closures over the same variable share state (mutations visible to each other) | ✅ `environment::Environment` | ❌ rejected | `closures_in_one_scope_share_its_variables`, `loxcraft/closure/assign_to_closure` |
-| LOX-SEM-091 | Native function `clock()` takes 0 arguments and returns seconds since epoch as a number | ✅ `callable::Clock` | ✅ `runtime::clock` | `clock_returns_seconds_since_epoch`, `compiled/clock` |
+| LOX-SEM-091 | Native function `clock()` takes 0 arguments and returns a number of seconds since a fixed moment. Only the difference between two calls means something. In lox-rs, the moment is the start of 1970 | ✅ `callable::Clock` | ✅ `runtime::clock` | `clock_returns_seconds_since_epoch`, `compiled/clock` |
 | LOX-SEM-092 | Order of a call: callee, arguments, "is it callable?", "right number of arguments?". The first problem is the one reported | ✅ `interpreter::evaluate` | ✅ `codegen::call` | `arguments_are_evaluated_before_the_callee_is_checked`, `compiled/error_call_order` |
 
 ### Classes
 
 | ID | Rule | Interpreter | Compiler | Tests |
 |---|---|---|---|---|
-| LOX-SEM-100 | A class declaration creates a LoxClass and binds it to the name in the current scope | ⬜ | ⬜ | |
+| LOX-SEM-100 | A class declaration creates a LoxClass and binds it to the name in the current scope. Classes are first-class values, like functions | ⬜ | ⬜ | |
 | LOX-SEM-101 | Calling a class (e.g. `Foo()`) creates a new instance of that class and returns it | ⬜ | ⬜ | |
 | LOX-SEM-102 | Properties can be freely added to any instance via set expressions (`obj.field = value`) | ⬜ | ⬜ | |
 | LOX-SEM-103 | Getting a property: check instance fields first, then class methods | ⬜ | ⬜ | |
@@ -296,6 +298,7 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 | LOX-SEM-111 | Returning a non-nil value from `init()` is a compile-time error; bare `return` is allowed | ⬜ | ⬜ | |
 | LOX-SEM-112 | A class prints as its name (e.g. `"Foo"`) | ⬜ | ⬜ | |
 | LOX-SEM-113 | An instance prints as `"ClassName instance"` | ⬜ | ⬜ | |
+| LOX-SEM-114 | Only instances have properties. Getting or setting one on any other value is a runtime error | ⬜ | ⬜ | |
 
 ### Inheritance
 
@@ -304,7 +307,7 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 | LOX-SEM-120 | A class may inherit from one superclass via `class Sub < Super {}` | ⬜ | ⬜ | |
 | LOX-SEM-121 | The superclass expression must evaluate to a class at runtime; otherwise runtime error | ⬜ | ⬜ | |
 | LOX-SEM-122 | A class cannot inherit from itself (compile-time error) | ⬜ | ⬜ | |
-| LOX-SEM-123 | A subclass inherits all methods from its superclass | ⬜ | ⬜ | |
+| LOX-SEM-123 | A subclass inherits all methods from its superclass, including `init()` | ⬜ | ⬜ | |
 | LOX-SEM-124 | Method resolution: check subclass first, then walk up the superclass chain | ⬜ | ⬜ | |
 | LOX-SEM-125 | A subclass method with the same name as a superclass method overrides it | ⬜ | ⬜ | |
 | LOX-SEM-126 | `super.method()` looks up the method starting from the superclass of the *class containing the super expression* | ⬜ | ⬜ | |
@@ -323,6 +326,18 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 | LOX-SEM-144 | Declaring two variables with the same name in the same local scope is a compile-time error | ✅ `resolver::declare` | ✅ same code | `duplicate_local_is_an_error` |
 | LOX-SEM-145 | `return` at the top level (outside any function) is a compile-time error | ✅ `resolver::statement` | ✅ same code | `return_outside_a_function_is_an_error` |
 | LOX-SEM-146 | Parameters and the function body share one scope, so `fun f(a) { var a; }` is a compile-time error | ✅ `resolver::function` | ✅ same code | `parameters_and_body_share_one_scope`, `duplicate_local_is_an_error` |
+
+### Memory
+
+| ID | Rule | Interpreter | Compiler | Tests |
+|---|---|---|---|---|
+| LOX-SEM-150 | Memory that the program can't reach any more is freed automatically | 🔶 `Rc` | ⬜ | **none** |
+
+- **Interpreter:** reference counting frees strings and most scopes. It never frees a function declared inside
+  another function or a block: its scope holds the function, and the function holds its scope, so neither count
+  reaches zero.
+  300,000 calls of a function that declares another one use 115 MB.
+- **Compiler:** the heap only grows. See "Heap memory" in [[lox-rs/COMPILER]].
 
 ---
 
@@ -375,8 +390,8 @@ LOX-SYN-002 counts as done, although it lacks class declarations.
 | LOX-ERR-036 | Can only call functions and classes | LOX-SEM-084 | ✅ | ✅ | `calling_a_non_callable_is_an_error`, `compiled/error_call_nil` |
 | LOX-ERR-037 | Wrong number of arguments | LOX-SEM-083 | ✅ | ✅ | `wrong_argument_count_is_an_error`, `compiled/error_too_many` |
 | LOX-ERR-038 | Undefined property on get | LOX-SEM-104 | ⬜ | ⬜ | |
-| LOX-ERR-039 | Only instances have properties (get on non-instance) | LOX-SEM-104 | ⬜ | ⬜ | |
-| LOX-ERR-040 | Only instances have fields (set on non-instance) | LOX-SEM-102 | ⬜ | ⬜ | |
+| LOX-ERR-039 | Only instances have properties (get on non-instance) | LOX-SEM-114 | ⬜ | ⬜ | |
+| LOX-ERR-040 | Only instances have fields (set on non-instance) | LOX-SEM-114 | ⬜ | ⬜ | |
 | LOX-ERR-041 | Superclass must be a class | LOX-SEM-121 | ⬜ | ⬜ | |
 | LOX-ERR-042 | Stack overflow, from calls nested too deeply | LOX-SEM-082 | ❌ crashes | ✅ | `loxcraft/limit/stack_overflow` |
 
