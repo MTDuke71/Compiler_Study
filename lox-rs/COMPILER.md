@@ -64,6 +64,7 @@ runtime agree on what a value looks like.
 | `runtime/runtime.rs` | Linked into every program: start, print, join strings, stop on an error |
 | `runtime/run.sh` | Links and runs, in WSL |
 | `tests/compiled/` | Lox programs run both ways by `tests/compiled.rs` |
+| `tests/syntax_errors.rs` | Checks the exact messages for programs with mistakes in them |
 | `tests/loxcraft.rs` | Scores both on the 247 programs in `loxcraft/examples` |
 | `tests/loxcraft_results.txt` | Which of them pass. Updated by the test when more do |
 

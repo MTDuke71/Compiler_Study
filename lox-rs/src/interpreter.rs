@@ -348,6 +348,21 @@ mod tests {
     }
 
     #[test]
+    fn operators_group_from_the_left() {
+        // Each would give a different answer grouped from the right.
+        for (source, expected) in [
+            ("10 - 3 - 2", Literal::Number(5.0)),
+            ("10 - 3 + 2", Literal::Number(9.0)),
+            ("16 / 4 / 2", Literal::Number(2.0)),
+            ("16 / 4 * 2", Literal::Number(8.0)),
+            ("1 == 1 == true", Literal::Bool(true)),
+            ("3 == 3 != false", Literal::Bool(true)),
+        ] {
+            assert_eq!(eval(source), Ok(expected), "{source}");
+        }
+    }
+
+    #[test]
     fn subtraction() {
         assert_eq!(eval("10 - 3"), Ok(Literal::Number(7.0)));
     }

@@ -279,6 +279,24 @@ mod tests {
     }
 
     #[test]
+    fn string_has_no_escapes() {
+        // A backslash is a character like any other, even before a quote.
+        for value in [r"a\nb", r"\"] {
+            let mut scanner = Scanner::new(&format!("\"{value}\""));
+            let tokens = scanner.scan_tokens();
+            assert!(!scanner.had_error);
+            assert_eq!(tokens[0].literal, Some(Literal::String(value.to_string())));
+        }
+    }
+
+    #[test]
+    fn lines_inside_a_string_are_counted() {
+        let tokens = Scanner::new("\"a\nb\nc\" 1").scan_tokens();
+        assert_eq!(tokens[1].token_type, TokenType::Number);
+        assert_eq!(tokens[1].line, 3);
+    }
+
+    #[test]
     fn number_integer() {
         let mut scanner = Scanner::new("42");
         let tokens = scanner.scan_tokens();
@@ -295,7 +313,7 @@ mod tests {
 
     #[test]
     fn keywords_recognised() {
-        let types = token_types("and class else false for fun if nil or print return true var while");
+        let types = token_types("and class else false for fun if nil or print return super this true var while");
         assert_eq!(
             types,
             vec![
@@ -310,6 +328,8 @@ mod tests {
                 TokenType::Or,
                 TokenType::Print,
                 TokenType::Return,
+                TokenType::Super,
+                TokenType::This,
                 TokenType::True,
                 TokenType::Var,
                 TokenType::While,
@@ -358,5 +378,11 @@ mod tests {
         let mut scanner = Scanner::new("@");
         scanner.scan_tokens();
         assert!(scanner.had_error);
+    }
+
+    #[test]
+    fn scanning_goes_on_after_an_unexpected_char() {
+        let types = token_types("1 @ nil");
+        assert_eq!(types, vec![TokenType::Number, TokenType::Nil, TokenType::Eof]);
     }
 }
